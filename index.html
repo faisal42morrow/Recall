@@ -9,23 +9,13 @@
 <body>
 <header>
   <div class="brand">Recall</div>
-  <select id="deckSel" aria-label="Deck"></select>
+  <div class="hbtns"><button id="syncBtn" class="ghost">☁ Set up sync</button><button id="weakBtn" class="ghost">Weak only</button></div>
 </header>
 
-<section class="filters">
-  <label>Show
-    <select id="statusSel">
-      <option value="all" selected>All cards</option>
-      <option value="new">Not attempted</option>
-      <option value="weak">Difficult + Couldn't answer</option>
-      <option value="hard">Answered with difficulty</option>
-      <option value="fail">Could not answer</option>
-      <option value="ok">Answered</option>
-    </select>
-  </label>
-  <label>Type <select id="kindSel"></select></label>
-  <label>Act <select id="actSel"></select></label>
-</section>
+<details class="paper" id="paper">
+  <summary><span>Set question paper</span><span id="paperCount" class="pc"></span></summary>
+  <div class="body" id="paperBody"></div>
+</details>
 <div class="stats" id="stats"></div>
 
 <nav class="tabs">
@@ -35,13 +25,7 @@
 
 <!-- ================= TEST ================= -->
 <main id="testView">
-  <label class="dir">Front shows
-    <select id="dirSel">
-      <option value="s2t">Section</option>
-      <option value="t2s">Topic</option>
-    </select>
-  </label>
-  <div id="empty" class="empty hidden">No cards match these filters.</div>
+  <div id="empty" class="empty hidden"></div>
   <div id="scene" class="scene">
     <div id="card" class="card" tabindex="0" role="button" aria-label="Flip card">
       <div class="face front"><div class="meta" id="fMeta"></div><div class="big" id="fText"></div><div class="hint">tap to flip</div></div>
@@ -53,7 +37,7 @@
     <button class="b-hard" data-s="hard">With difficulty<span>2</span></button>
     <button class="b-fail" data-s="fail">Could not answer<span>3</span></button>
   </div>
-  <button id="nextBtn" class="next">Random card <span>N</span></button>
+  <button id="nextBtn" class="next">Skip / next <span>N</span></button>
   <div class="cardstate" id="cardState"></div>
 </main>
 
@@ -61,25 +45,14 @@
 <section id="browseView" class="hidden">
   <div class="bar">
     <input id="q" type="search" placeholder="Search section or topic…" autocomplete="off">
-    <select id="sortSel" aria-label="Sort">
-      <option value="added">Sort: As written</option>
-      <option value="sa">Sort: SumArt page (chapter)</option>
-      <option value="cb">Sort: Chartbook page</option>
-      <option value="sec">Sort: Section / Rule number</option>
-      <option value="status">Sort: Weakest first</option>
-    </select>
+    <select id="hasSel" aria-label="Contains"></select>
+    <select id="sortSel" aria-label="Sort"></select>
     <button id="dirBtn" class="ghost" title="Reverse">↑</button>
   </div>
   <div class="count" id="count"></div>
   <div class="tablewrap">
     <table>
-      <thead><tr>
-        <th class="sticky" data-sort="sec">Section</th>
-        <th data-sort="sa">SumArt</th>
-        <th data-sort="cb">Chartbook</th>
-        <th>Topic</th>
-        <th data-sort="status">Status</th>
-      </tr></thead>
+      <thead id="thead"></thead>
       <tbody id="tbody"></tbody>
     </table>
   </div>
@@ -88,12 +61,14 @@
 <footer>
   <button id="exportBtn" class="ghost">Export progress</button>
   <button id="importBtn" class="ghost">Import</button>
-  <button id="resetBtn" class="ghost danger">Reset deck</button>
+  <button id="resetBtn" class="ghost danger">Reset selected subjects</button>
   <input type="file" id="importFile" accept="application/json" hidden>
 </footer>
 
+<!-- one script per list; add new lists here -->
 <script src="decks/gst.js"></script>
-<!-- future decks: add <script src="decks/indas.js"></script> etc. -->
+<script src="decks/sa.js"></script>
+<script src="decks/indas.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
