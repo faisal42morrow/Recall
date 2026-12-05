@@ -5,18 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Recall</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="session.css">
 </head>
 <body>
 <header>
   <div class="brand">Recall</div>
-  <div class="hbtns"><button id="syncBtn" class="ghost">☁ Set up sync</button><button id="weakBtn" class="ghost">Weak only</button></div>
+  <button id="syncBtn" class="ghost">☁ Set up sync</button>
 </header>
-
-<details class="paper" id="paper">
-  <summary><span>Set question paper</span><span id="paperCount" class="pc"></span></summary>
-  <div class="body" id="paperBody"></div>
-</details>
-<div class="stats" id="stats"></div>
 
 <nav class="tabs">
   <button id="tabTest" class="on">Test</button>
@@ -25,24 +20,72 @@
 
 <!-- ================= TEST ================= -->
 <main id="testView">
-  <div id="empty" class="empty hidden"></div>
-  <div id="scene" class="scene">
-    <div id="card" class="card" tabindex="0" role="button" aria-label="Flip card">
-      <div class="face front"><div class="meta" id="fMeta"></div><div class="big" id="fText"></div><div class="hint">tap to flip</div></div>
-      <div class="face back"><div class="meta" id="bMeta"></div><div class="big small" id="bText"></div></div>
+
+  <!-- 1. setup -->
+  <div id="setup">
+    <details class="paper" id="paper">
+      <summary><span>Set question paper</span><span id="paperCount" class="pc"></span></summary>
+      <div class="body" id="paperBody"></div>
+    </details>
+    <div class="stats" id="stats"></div>
+
+    <div class="presets">
+      <span>Quick status:</span>
+      <button data-preset="all">Everything</button>
+      <button data-preset="weak">Weak only</button>
+      <button data-preset="new">Not attempted</button>
     </div>
+    <div class="opts">
+      <label>How many
+        <select id="cntSel">
+          <option value="all">All</option><option value="10">10</option><option value="20">20</option>
+          <option value="30">30</option><option value="50">50</option><option value="100">100</option>
+        </select>
+      </label>
+      <label>Order
+        <select id="ordSel">
+          <option value="rand">Random</option><option value="seq">As written</option><option value="weak">Weakest first</option>
+        </select>
+      </label>
+    </div>
+    <button id="startBtn" class="start">Start test session</button>
   </div>
-  <div id="answerBtns" class="answers hidden">
-    <button class="b-ok" data-s="ok">Answered<span>1</span></button>
-    <button class="b-hard" data-s="hard">With difficulty<span>2</span></button>
-    <button class="b-fail" data-s="fail">Could not answer<span>3</span></button>
+
+  <!-- 2. session -->
+  <div id="session" class="hidden">
+    <div class="sbar">
+      <span id="sProg"></span>
+      <div class="pbar"><i id="pfill"></i></div>
+      <button id="endBtn" class="ghost">End</button>
+    </div>
+    <div id="scene" class="scene">
+      <div id="card" class="card" tabindex="0" role="button" aria-label="Flip card">
+        <div class="face front"><div class="meta" id="fMeta"></div><div class="big" id="fText"></div><div class="hint">tap to flip</div></div>
+        <div class="face back"><div class="meta" id="bMeta"></div><div class="big small" id="bText"></div></div>
+      </div>
+    </div>
+    <div id="answerBtns" class="answers hidden">
+      <button class="b-ok" data-s="ok">Answered<span>1</span></button>
+      <button class="b-hard" data-s="hard">With difficulty<span>2</span></button>
+      <button class="b-fail" data-s="fail">Could not answer<span>3</span></button>
+    </div>
+    <button id="nextBtn" class="next">Skip <span>N</span></button>
+    <div class="cardstate" id="cardState"></div>
   </div>
-  <button id="nextBtn" class="next">Skip / next <span>N</span></button>
-  <div class="cardstate" id="cardState"></div>
+
+  <!-- 3. result -->
+  <div id="result" class="hidden"></div>
 </main>
 
 <!-- ================= BROWSE ================= -->
 <section id="browseView" class="hidden">
+  <div class="chips subj" id="subjTabs"></div>
+  <div class="bar">
+    <select id="bKind" aria-label="Type"></select>
+    <select id="bAct" aria-label="Act"></select>
+    <select id="bCh" aria-label="Chapter"></select>
+    <select id="bSt" aria-label="Status"></select>
+  </div>
   <div class="bar">
     <input id="q" type="search" placeholder="Search section or topic…" autocomplete="off">
     <select id="hasSel" aria-label="Contains"></select>
@@ -61,7 +104,7 @@
 <footer>
   <button id="exportBtn" class="ghost">Export progress</button>
   <button id="importBtn" class="ghost">Import</button>
-  <button id="resetBtn" class="ghost danger">Reset selected subjects</button>
+  <button id="resetBtn" class="ghost danger">Reset progress</button>
   <input type="file" id="importFile" accept="application/json" hidden>
 </footer>
 

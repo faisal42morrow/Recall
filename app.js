@@ -4,12 +4,11 @@
   const KEY = (d) => "recall:v3:" + d;
   const PREF = "recall:v3:prefs";
 
-  const STL = { new: "Not attempted", ok: "Answered", hard: "With difficulty", fail: "Could not answer" };
+  const STL = { new: "Not attempted", ok: "Answered", hard: "With difficulty", fail: "Could not answer", skip: "Skipped" };
   const rank = { fail: 0, hard: 1, new: 2, ok: 3 };
   // red-ink items in a Topic that become their own questions: [[m:text]]
   const SP = { m: "Mnemonics", r: "Rule numbers", f: "Form numbers", p: "Para numbers", n: "Notification numbers", c: "Circular numbers", o: "Other red-ink items" };
   const QL = { s2t: "Section → Topic", t2s: "Topic → Section", m: "Mnemonic", r: "Rule number", f: "Form number", p: "Para number", n: "Notification number", c: "Circular number", o: "Red-ink item" };
-  const QGROUP = { s2t: "Section → Topic", t2s: "Topic → Section" }; // chip labels for non-special types
   const SPRE = /\[\[([a-z]):(.+?)\]\]/g;
 
   const safeParse = (s) => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
@@ -21,8 +20,9 @@
   // ---------- prefs
   const saved = safeParse(localStorage.getItem(PREF));
   const defEx = { deck: [], ch: [], kind: [], act: [], qt: ["t2s"], st: [] };
-  const prefs = Object.assign({ tab: "test", sort: "added", rev: false, has: "any" }, saved);
+  const prefs = Object.assign({ tab: "test", sort: "added", rev: false, has: "any", n: "all", ord: "rand" }, saved);
   prefs.ex = Object.assign({}, defEx, saved.ex || {});
+  prefs.b = Object.assign({ subj: "all", kind: "all", act: "all", ch: "all", st: "all" }, saved.b || {});
   const EX = {};
   Object.keys(defEx).forEach((g) => (EX[g] = new Set(prefs.ex[g])));
   const savePrefs = () => {
@@ -37,7 +37,7 @@
     byDeck[d.id] = d; d.idx = di; d.kinds = [];
     const raw = localStorage.getItem(KEY(d.id));
     d.progress = safeParse(raw);
-    if (!raw) { // migrate v2 progress (one status per card) to the new per-question keys
+    if (!raw) { // migrate v2 progress (one status per card) to the per-question keys
       const old = safeParse(localStorage.getItem("recall:v2:" + d.id));
       Object.keys(old).forEach((k) => { d.progress[k + "|s2t"] = old[k]; d.progress[k + "|t2s"] = old[k]; });
       if (Object.keys(old).length) try { localStorage.setItem(KEY(d.id), JSON.stringify(d.progress)); } catch (e) {}
@@ -69,6 +69,7 @@
     return d.noRed || c.kind === "Section" ? esc(c.s) : `<span class="r">${esc(c.s)}</span>`;
   };
   const chNum = (ch) => (/^\d+$/.test(ch) ? +ch : 1e6);
+  const chLabel = (d, ch) => (ch === "N/A" || ch === "—" ? ch : (d.chLabel || "Ch") + " " + ch);
 
   // ---------- cross-device sync (Vercel function /api/progress backed by Redis)
   const SK = "recall:v3:synckey", PEND = "recall:v3:pending";
@@ -122,11 +123,10 @@
   }
   async function syncNow() {
     if (!lsGet(SK)) { setSync("Set up sync"); return; }
-    const changed = await pull();
+    await pull();
     await flush();
-    renderSummary();
+    if (view === "setup") updateSetup();      // never disturb a running session
     if (prefs.tab === "browse") renderTable();
-    else if (changed && qi <= 1 && !$("card").classList.contains("flipped")) { buildQueue(); next(); }
   }
   $("syncBtn").onclick = async () => {
     const cur = lsGet(SK) || "";
@@ -141,7 +141,7 @@
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
   window.addEventListener("online", syncNow);
 
-  // ---------- paper filtering
+  // ---------- question paper (setup)
   function passes(q, ignoreStatus) {
     const c = q.c;
     if (EX.deck.has(c.deck)) return false;
@@ -155,7 +155,6 @@
   const pool = () => allQ.filter((q) => passes(q, false));
   const liveDecks = () => decks.filter((d) => !EX.deck.has(d.id));
 
-  // ---------- paper UI
   let groupDefs = {};
   function buildGroups() {
     const live = liveDecks(), g = [];
@@ -163,7 +162,7 @@
     const chItems = [];
     live.forEach((d) => {
       const set = [...new Set(d.cards.flatMap((c) => c.chs))].sort((a, b) => chNum(a) - chNum(b) || a.localeCompare(b));
-      set.forEach((ch) => chItems.push({ k: d.id + ":" + ch, label: ch === "N/A" || ch === "—" ? ch : (d.chLabel || "Ch") + " " + ch, sub: live.length > 1 ? d.name : "" }));
+      set.forEach((ch) => chItems.push({ k: d.id + ":" + ch, label: chLabel(d, ch), sub: live.length > 1 ? d.name : "" }));
     });
     g.push({ id: "ch", title: "Chapters", items: chItems });
     const kinds = [...new Set(live.flatMap((d) => d.kinds))];
@@ -172,7 +171,7 @@
     if (acts.length) g.push({ id: "act", title: "Act", items: acts.map((k) => ({ k, label: k })) });
     const present = new Set();
     live.forEach((d) => d.cards.forEach((c) => c.sp.forEach((s) => present.add(s.type))));
-    const qItems = [{ k: "s2t", label: QGROUP.s2t }, { k: "t2s", label: QGROUP.t2s }];
+    const qItems = [{ k: "s2t", label: QL.s2t }, { k: "t2s", label: QL.t2s }];
     Object.keys(SP).forEach((t) => present.has(t) && qItems.push({ k: t, label: SP[t] }));
     g.push({ id: "qt", title: "Question types", items: qItems });
     g.push({ id: "st", title: "Status", items: ["new", "ok", "hard", "fail"].map((k) => ({ k, label: STL[k] })) });
@@ -199,14 +198,16 @@
     else return;
     paperChanged();
   });
-  $("weakBtn").onclick = () => { EX.st = new Set(["new", "ok"]); paperChanged(); };
+  document.querySelector(".presets").addEventListener("click", (e) => {
+    const p = e.target.dataset.preset; if (!p) return;
+    EX.st = new Set(p === "weak" ? ["new", "ok"] : p === "new" ? ["ok", "hard", "fail"] : []);
+    paperChanged();
+  });
+  function paperChanged() { savePrefs(); renderPaper(); updateSetup(); }
 
-  function paperChanged() {
-    savePrefs(); renderPaper(); renderHasSel(); renderSummary(); buildQueue();
-    if (prefs.tab === "test") next(); else renderTable();
-  }
-  function renderSummary() {
-    const n = pool().length;
+  function takeCount() { const n = pool().length; return prefs.n === "all" ? n : Math.min(n, +prefs.n); }
+  function updateSetup() {
+    const n = pool().length, take = takeCount();
     $("paperCount").textContent = n + (n === 1 ? " question" : " questions");
     const cnt = { new: 0, ok: 0, hard: 0, fail: 0 };
     let total = 0;
@@ -216,17 +217,40 @@
       `<span style="color:var(--ok)"><b>${cnt.ok}</b> answered</span>` +
       `<span style="color:var(--hard)"><b>${cnt.hard}</b> difficult</span>` +
       `<span style="color:var(--fail)"><b>${cnt.fail}</b> couldn't</span>`;
+    $("startBtn").textContent = take ? `Start test session · ${take} question${take === 1 ? "" : "s"}` : "No questions match this paper";
+    $("startBtn").disabled = !take;
   }
+  $("cntSel").onchange = (e) => { prefs.n = e.target.value; savePrefs(); updateSetup(); };
+  $("ordSel").onchange = (e) => { prefs.ord = e.target.value; savePrefs(); };
 
-  // ---------- TEST: a shuffled paper, no repeats until it ends
-  let queue = [], qi = 0, run = { ok: 0, hard: 0, fail: 0 }, current = null;
+  // ---------- TEST SESSION
+  let view = "setup";            // setup | session | result
+  let S = null, current = null; // S = { keys, i, res }
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  function buildQueue() { queue = shuffle(pool().map((q) => q.key)); qi = 0; run = { ok: 0, hard: 0, fail: 0 }; }
 
+  function showView() {
+    const t = prefs.tab === "test";
+    $("testView").classList.toggle("hidden", !t);
+    $("browseView").classList.toggle("hidden", t);
+    $("tabTest").classList.toggle("on", t);
+    $("tabBrowse").classList.toggle("on", !t);
+    ["setup", "session", "result"].forEach((v) => $(v).classList.toggle("hidden", view !== v));
+  }
+  function startFromPaper() {
+    let keys = pool().map((q) => q.key);
+    if (prefs.ord === "rand") shuffle(keys);
+    else if (prefs.ord === "weak") { shuffle(keys); keys.sort((a, b) => rank[stateOfQ(qById[a])] - rank[stateOfQ(qById[b])]); }
+    if (prefs.n !== "all") keys = keys.slice(0, +prefs.n);
+    if (keys.length) startSession(keys);
+  }
+  function startSession(keys) {
+    S = { keys: keys.slice(), i: 0, res: {} };
+    view = "session"; showView(); showCurrent();
+  }
   function setFace(id, html, small) { $(id).innerHTML = html; $(id).classList.toggle("small", !!small); }
   function showQ(q) {
     const c = q.c, d = byDeck[c.deck];
-    const chTxt = c.chs[0] === "—" ? "" : (c.chs[0] === "N/A" ? "Ch N/A" : (d.chLabel || "Ch") + " " + c.chs.join(", "));
+    const chTxt = c.chs[0] === "—" ? "" : chLabel(d, c.chs.join(", "));
     const colsTxt = (d.cols || []).filter((x) => c[x.k] != null).map((x) => x.label + " " + c[x.k]);
     const meta = `<span>${esc(d.short || d.name)}${c.act ? " · " + c.act : ""} · ${QL[q.qt]}</span><span>${esc([chTxt, ...colsTxt].filter(Boolean).join(" · "))}</span>`;
     $("fMeta").innerHTML = meta; $("bMeta").innerHTML = meta;
@@ -237,51 +261,110 @@
       setFace("bText", `<div class="ans"><span class="r">${esc(q.sp.text)}</span></div><div class="ctx">${rich(c.t)}</div>`, true);
     }
   }
-  function next() {
-    renderSummary();
+  function showCurrent() {
+    current = qById[S.keys[S.i]];
     $("answerBtns").classList.add("hidden");
-    if (qi >= queue.length) {
-      current = null;
-      $("scene").classList.add("hidden"); $("nextBtn").classList.add("hidden");
-      $("empty").classList.remove("hidden");
-      $("empty").innerHTML = queue.length
-        ? `Paper complete<br><br>✔ ${run.ok} answered · ~ ${run.hard} with difficulty · ✘ ${run.fail} couldn't answer<br><button id="restartBtn">Restart paper</button>`
-        : `No questions match this paper.<br>Open “Set question paper” and widen the filters.`;
-      $("cardState").textContent = "";
-      return;
-    }
-    current = qById[queue[qi++]];
-    $("empty").classList.add("hidden"); $("scene").classList.remove("hidden"); $("nextBtn").classList.remove("hidden");
     const card = $("card");
     card.style.transition = "none"; card.classList.remove("flipped"); void card.offsetWidth; card.style.transition = "";
-    // set text after the un-flip so the next answer is never visible mid-turn
-    setTimeout(() => showQ(current), 0);
+    setTimeout(() => showQ(current), 0); // set text after the un-flip so the next answer never shows mid-turn
+    $("sProg").textContent = `${S.i + 1} / ${S.keys.length}`;
+    $("pfill").style.width = (S.i / S.keys.length) * 100 + "%";
     const p = byDeck[current.c.deck].progress[current.id];
-    $("cardState").textContent = `Question ${qi} of ${queue.length}` + (p && p.st !== "new" ? ` · last: ${STL[p.st]} (${p.n}×)` : " · new");
+    $("cardState").textContent = p && p.st !== "new" ? `Last: ${STL[p.st]} (${p.n}×)` : "New question";
   }
-  $("empty").addEventListener("click", (e) => { if (e.target.id === "restartBtn") { buildQueue(); next(); } });
+  function advance() { S.i++; S.i >= S.keys.length ? finish() : showCurrent(); }
   function flip() {
-    if (!current || prefs.tab !== "test") return;
+    if (view !== "session" || prefs.tab !== "test") return;
     const f = $("card").classList.toggle("flipped");
     $("answerBtns").classList.toggle("hidden", !f);
   }
   function answer(st) {
-    if (prefs.tab !== "test" || !current || !$("card").classList.contains("flipped")) return;
+    if (view !== "session" || prefs.tab !== "test" || !$("card").classList.contains("flipped")) return;
     const d = byDeck[current.c.deck], p = d.progress[current.id] || { n: 0 };
     d.progress[current.id] = { st, n: p.n + 1, ts: Date.now() };
-    saveProgress(d); markDirty(current.key); flush(); run[st]++;
-    next();
+    saveProgress(d); markDirty(current.key); flush();
+    S.res[current.key] = st;
+    advance();
   }
+  function skip() { if (view !== "session") return; S.res[current.key] = "skip"; advance(); }
+  function finish() {
+    view = "result"; current = null;
+    const r = { ok: 0, hard: 0, fail: 0, skip: 0, left: 0 };
+    S.keys.forEach((k) => { const v = S.res[k]; v ? r[v]++ : r.left++; });
+    const missed = S.keys.filter((k) => S.res[k] === "hard" || S.res[k] === "fail");
+    S.missed = missed;
+    const li = missed.map((k) => {
+      const q = qById[k], t = plain(q.c.t).replace(/\s+/g, " ");
+      return `<li><b>${esc(q.c.s)}</b><i>${QL[q.qt]} · ${S.res[k] === "fail" ? "couldn't answer" : "with difficulty"}</i><div class="tp">${esc(t.length > 110 ? t.slice(0, 110) + "…" : t)}</div></li>`;
+    }).join("");
+    $("result").innerHTML =
+      `<div class="rcard"><div class="rscore">${r.ok}<span>of ${S.keys.length} answered cleanly</span></div>` +
+      `<div class="rline"><span style="color:var(--ok)">✔ ${r.ok}</span><span style="color:var(--hard)">~ ${r.hard} with difficulty</span><span style="color:var(--fail)">✘ ${r.fail} couldn't</span>` +
+      `<span class="m">skipped ${r.skip} · not reached ${r.left}</span></div>` +
+      (missed.length ? `<ul class="missed">${li}</ul>` : "") + `</div>` +
+      `<div class="rbtns">` +
+      (missed.length ? `<button class="start" data-act="retry">Retry missed (${missed.length})</button>` : "") +
+      `<button class="next" data-act="again">Run this paper again</button>` +
+      `<button class="next" data-act="setup">Back to setup</button></div>`;
+    showView();
+    updateSetup();
+  }
+  $("result").addEventListener("click", (e) => {
+    const a = e.target.dataset.act; if (!a) return;
+    if (a === "retry") startSession(shuffle(S.missed.slice()));
+    else if (a === "again") startSession(shuffle(S.keys.slice()));
+    else { view = "setup"; showView(); updateSetup(); }
+  });
+  $("startBtn").onclick = startFromPaper;
+  $("endBtn").onclick = () => { if (confirm("End this session now? Answers so far are kept.")) finish(); };
+  $("nextBtn").onclick = skip;
+  $("card").addEventListener("click", flip);
+  document.querySelectorAll("#answerBtns button").forEach((b) => b.addEventListener("click", () => answer(b.dataset.s)));
+  document.addEventListener("keydown", (e) => {
+    if (["SELECT", "INPUT"].includes(e.target.tagName) || view !== "session" || prefs.tab !== "test") return;
+    if (e.key === " " || e.key === "Enter") { if (e.target.tagName === "BUTTON") return; e.preventDefault(); flip(); }
+    else if (e.key === "1") answer("ok");
+    else if (e.key === "2") answer("hard");
+    else if (e.key === "3") answer("fail");
+    else if (e.key.toLowerCase() === "n") skip();
+  });
 
-  // ---------- BROWSE
-  function renderHasSel() {
-    const present = new Set();
-    liveDecks().forEach((d) => d.cards.forEach((c) => c.sp.forEach((s) => present.add(s.type))));
-    const opts = [["any", "Any row"], ["special", "Rows with any special item"]].concat(Object.keys(SP).filter((t) => present.has(t)).map((t) => [t, "Rows with " + SP[t].toLowerCase()]));
-    if (!opts.some((o) => o[0] === prefs.has)) prefs.has = "any";
-    $("hasSel").innerHTML = opts.map((o) => `<option value="${o[0]}">${o[1]}</option>`).join("");
-    $("hasSel").value = prefs.has;
+  // ---------- BROWSE (own filters, independent of the test paper)
+  const B = () => prefs.b;
+  const scopeCards = () => cards.filter((c) => B().subj === "all" || c.deck === B().subj);
+  const statusOk = (st, want) => want === "all" || (want === "weak" ? st === "hard" || st === "fail" : st === want);
+  function opt(sel, items, cur) {
+    $(sel).innerHTML = items.map((o) => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join("");
+    $(sel).value = items.some((o) => o[0] === cur) ? cur : items[0][0];
+    return $(sel).value;
   }
+  function renderBrowseControls() {
+    const b = B(), sc = scopeCards();
+    $("subjTabs").innerHTML = [`<button class="chip ${b.subj === "all" ? "on" : ""}" data-subj="all">All subjects · ${cards.length}</button>`]
+      .concat(decks.map((d) => `<button class="chip ${b.subj === d.id ? "on" : ""}" data-subj="${esc(d.id)}">${esc(d.name)} · ${d.cards.length}</button>`)).join("");
+    b.kind = opt("bKind", [["all", "All types"]].concat([...new Set(sc.map((c) => c.kind))].map((k) => [k, k])), b.kind);
+    const acts = [...new Set(sc.map((c) => c.act).filter(Boolean))];
+    $("bAct").classList.toggle("hidden", !acts.length);
+    b.act = acts.length ? opt("bAct", [["all", "All acts"]].concat(acts.map((a) => [a, a])), b.act) : "all";
+    if (b.subj === "all") { $("bCh").classList.add("hidden"); b.ch = "all"; }
+    else {
+      $("bCh").classList.remove("hidden");
+      const d = byDeck[b.subj];
+      const chs = [...new Set(d.cards.flatMap((c) => c.chs))].sort((x, y) => chNum(x) - chNum(y) || x.localeCompare(y));
+      b.ch = opt("bCh", [["all", "All chapters"]].concat(chs.map((ch) => [ch, chLabel(d, ch)])), b.ch);
+    }
+    b.st = opt("bSt", [["all", "Any status"], ["new", "Not attempted"], ["ok", "Answered"], ["hard", "With difficulty"], ["fail", "Could not answer"], ["weak", "Difficult + couldn't answer"]], b.st);
+    const present = new Set(); sc.forEach((c) => c.sp.forEach((s) => present.add(s.type)));
+    const has = [["any", "Any row"], ["special", "Rows with any special item"]].concat(Object.keys(SP).filter((t) => present.has(t)).map((t) => [t, "Rows with " + SP[t].toLowerCase()]));
+    prefs.has = opt("hasSel", has, prefs.has);
+  }
+  $("subjTabs").addEventListener("click", (e) => {
+    const s = e.target.dataset.subj; if (s == null) return;
+    Object.assign(prefs.b, { subj: s, kind: "all", act: "all", ch: "all" });
+    savePrefs(); renderTable();
+  });
+  [["bKind", "kind"], ["bAct", "act"], ["bCh", "ch"], ["bSt", "st"]].forEach(([id, k]) => ($(id).onchange = (e) => { prefs.b[k] = e.target.value; savePrefs(); renderTable(); }));
+
   const numParse = (v) => { if (v == null || v === "") return 1e9; const n = String(v).match(/\d+/g) || []; return (+n[0] || 0) * 1000 + (+n[1] || 0); };
   function secKey(c) {
     const d = byDeck[c.deck];
@@ -290,13 +373,12 @@
     return c.dk * 1e12 + g * 1e10 + (+m[1] || 0) * 1e6 + (m[2] ? (m[2].charCodeAt(0) - 64) * 1e3 : 0) + (+m[3] || 0);
   }
   function browseRows() {
-    const q = $("q").value.trim().toLowerCase(), has = prefs.has;
-    return cards.filter((c) => {
-      if (EX.deck.has(c.deck)) return false;
-      if (!c.chs.some((ch) => !EX.ch.has(c.deck + ":" + ch))) return false;
-      if (EX.kind.has(c.kind)) return false;
-      if (c.act && EX.act.has(c.act)) return false;
-      if (EX.st.has(cardState(c))) return false;
+    const b = B(), q = $("q").value.trim().toLowerCase(), has = prefs.has;
+    return scopeCards().filter((c) => {
+      if (b.kind !== "all" && c.kind !== b.kind) return false;
+      if (b.act !== "all" && c.act !== b.act) return false;
+      if (b.ch !== "all" && !c.chs.includes(b.ch)) return false;
+      if (!statusOk(cardState(c), b.st)) return false;
       if (has === "special" && !c.sp.length) return false;
       if (SP[has] && !c.sp.some((s) => s.type === has)) return false;
       if (q && !(c.s + " " + plain(c.t) + " " + c.chs.join(" ") + " " + Object.values(c).join(" ")).toLowerCase().includes(q)) return false;
@@ -304,8 +386,8 @@
     });
   }
   function renderTable() {
-    const rows = browseRows();
-    const live = liveDecks();
+    renderBrowseControls();
+    const rows = browseRows(), multi = B().subj === "all";
     const colDefs = [];
     rows.forEach((c) => (byDeck[c.deck].cols || []).forEach((x) => { if (c[x.k] != null && !colDefs.some((y) => y.k === x.k)) colDefs.push(x); }));
     const sortOpts = [["added", "As written"], ["chapter", "Chapter"]].concat(colDefs.map((x) => ["col:" + x.k, x.label + " page"]), [["sec", "Section / number"], ["status", "Weakest first"]]);
@@ -322,12 +404,12 @@
     const kf = prefs.sort.startsWith("col:") ? (c) => numParse(c[prefs.sort.slice(4)]) * 1e4 + c.i : keyOf[prefs.sort];
     rows.sort((a, b) => kf(a) - kf(b));
     if (prefs.rev) rows.reverse();
-    $("count").textContent = `${rows.length} of ${cards.length} rows`;
+    $("count").textContent = `${rows.length} of ${scopeCards().length} rows`;
     const th = (k, label, cls) => `<th ${cls ? `class="${cls}"` : ""} ${k ? `data-sort="${k}"` : ""} ${k === prefs.sort ? 'style="color:var(--text)"' : ""}>${label}</th>`;
     $("thead").innerHTML = "<tr>" + th("sec", "Section", "sticky") + th("chapter", "Chapter") + colDefs.map((x) => th("col:" + x.k, x.label)).join("") + "<th>Topic</th>" + th("status", "Status") + "</tr>";
     $("tbody").innerHTML = rows.map((c) => {
       const st = cardState(c), d = byDeck[c.deck];
-      return `<tr><td class="sticky sec">${secHtml(c)}${live.length > 1 ? `<div class="sub">${esc(d.short || d.name)}</div>` : ""}</td>` +
+      return `<tr><td class="sticky sec">${secHtml(c)}${multi ? `<div class="sub">${esc(d.short || d.name)}</div>` : ""}</td>` +
         `<td class="num">${esc(c.chs.join(", "))}</td>` +
         colDefs.map((x) => `<td class="num">${c[x.k] != null ? esc(c[x.k]) : ""}</td>`).join("") +
         `<td class="topic">${rich(c.t)}</td><td class="st"><span class="dot ${st}"></span>${STL[st]}</td></tr>`;
@@ -338,36 +420,20 @@
       savePrefs(); renderTable();
     }));
   }
-
-  function setTab(t) {
-    prefs.tab = t; savePrefs();
-    $("testView").classList.toggle("hidden", t !== "test");
-    $("browseView").classList.toggle("hidden", t !== "browse");
-    $("tabTest").classList.toggle("on", t === "test");
-    $("tabBrowse").classList.toggle("on", t === "browse");
-    if (t === "test") { if (!current && qi === 0) buildQueue(); next(); } else renderTable();
-  }
-
-  // ---------- events
-  $("card").addEventListener("click", flip);
-  $("nextBtn").addEventListener("click", next);
-  document.querySelectorAll("#answerBtns button").forEach((b) => b.addEventListener("click", () => answer(b.dataset.s)));
-  document.addEventListener("keydown", (e) => {
-    if (["SELECT", "INPUT"].includes(e.target.tagName)) return;
-    if (e.key === " " || e.key === "Enter") { if (e.target.tagName === "BUTTON") return; e.preventDefault(); flip(); }
-    else if (e.key === "1") answer("ok");
-    else if (e.key === "2") answer("hard");
-    else if (e.key === "3") answer("fail");
-    else if (e.key.toLowerCase() === "n" && prefs.tab === "test") next();
-  });
-  $("tabTest").onclick = () => setTab("test");
-  $("tabBrowse").onclick = () => setTab("browse");
   $("q").oninput = renderTable;
   $("hasSel").onchange = (e) => { prefs.has = e.target.value; savePrefs(); renderTable(); };
   $("sortSel").onchange = (e) => { prefs.sort = e.target.value; prefs.rev = false; savePrefs(); renderTable(); };
   $("dirBtn").onclick = () => { prefs.rev = !prefs.rev; savePrefs(); renderTable(); };
 
-  // ---------- backup (progress lives in this browser only)
+  // ---------- tabs
+  function setTab(t) {
+    prefs.tab = t; savePrefs(); showView();
+    if (t === "browse") renderTable(); else if (view === "setup") updateSetup();
+  }
+  $("tabTest").onclick = () => setTab("test");
+  $("tabBrowse").onclick = () => setTab("browse");
+
+  // ---------- backup (progress lives in this browser unless sync is on)
   $("exportBtn").onclick = () => {
     const all = {};
     decks.forEach((d) => (all[d.id] = d.progress));
@@ -389,25 +455,28 @@
       saveProgress(d);
       Object.keys(d.progress).forEach((id) => markDirty(d.id + "#" + id));
     });
-    syncNow();
-    paperChanged();
+    await syncNow();
+    updateSetup(); if (prefs.tab === "browse") renderTable();
   };
   $("resetBtn").onclick = () => {
-    const live = liveDecks();
-    if (live.length && confirm("Reset all progress for: " + live.map((d) => d.name).join(", ") + "?")) {
+    // browse tab -> the subject being browsed; test tab -> the subjects ticked in the paper
+    const targets = prefs.tab === "browse" ? (B().subj === "all" ? decks : [byDeck[B().subj]]) : liveDecks();
+    if (targets.length && confirm("Reset all progress for: " + targets.map((d) => d.name).join(", ") + "?")) {
       const now = Date.now();
-      live.forEach((d) => {
+      targets.forEach((d) => {
         d.progress = {};
         d.cards.forEach((c) => c.qs.forEach((q) => { d.progress[q.id] = { st: "new", n: 0, ts: now }; markDirty(q.key); }));
         saveProgress(d);
       });
       flush();
-      paperChanged();
+      updateSetup(); if (prefs.tab === "browse") renderTable();
     }
   };
 
-  renderPaper(); renderHasSel(); renderSummary(); buildQueue();
-  setTab(prefs.tab);
+  // ---------- boot
+  $("cntSel").value = prefs.n; $("ordSel").value = prefs.ord;
+  renderPaper(); updateSetup(); showView();
+  if (prefs.tab === "browse") renderTable();
   setSync(lsGet(SK) ? "syncing…" : "Set up sync");
   syncNow();
 })();
