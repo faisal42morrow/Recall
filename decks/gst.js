@@ -100,7 +100,32 @@ window.DECKS.push({
     { s: "Sec 9(1)/5(1)", kind: "Section", act: "CGST", sa: "3.1", cb: 6, t: "Normal levy (FCM)" },
     { s: "Sec 9(2)", kind: "Section", act: "CGST", sa: "3.2", cb: 6, t: "Levy on [[m:HPMAN]]\nHPMAN = High speed diesel, Petroleum crude, Motor spirit, Aviation turbine fuel, Natural gas" },
     { s: "Sec 9(3)", kind: "Section", act: "CGST", sa: "3.3", cb: 6, t: "RCM\nGoods: [[n:4/2017 CT(R)]] -> [[m:CROPS BELT + Metal Scrap]]\nServices: [[n:13/2017 CT(R)]] -> [[m:DIAGRAMS]]" },
-    { s: "Sec 9(4)", kind: "Section", act: "CGST", sa: "3.14", cb: 6, t: "Input Supply of Services / Cement / CG by promoters" }
-    // ---------- Page 4 goes here ----------
+    { s: "Sec 9(4)", kind: "Section", act: "CGST", sa: "3.14", cb: 6, t: "Input Supply of Services / Cement / CG by promoters" },
+    // ---------- Page 4 ----------
+    { s: "Sec 10(1)", kind: "Section", act: "CGST", sa: "4.1", cb: 7, t: "Persons eligible for Composition Scheme: [[m:MTR]] > [[m:MANTUS]] (75L) & [[m:OAK]] of HP (1.5Cr)" },
+    { s: "Sec 10(2)", kind: "Section", act: "CGST", sa: "4.4", cb: 7, t: "Persons Ineligible: [[m:MINES]]\nM -> [[m:A TIP BET]]\nM = Manufacturer of A TIP BET\nA TIP BET = Aerated water, Tobacco, Ice cream, Fly ash bricks/blocks/aggregate, Bricks of fossil meals/similar siliceous earth, Building bricks, Earth/roofing tiles\nI = Interstate o/w supplier of G/S/B\nN = Supplier of Non-taxable G/S/B\nN = NRTP/CTP\nE = Supplying services through ECO\nS = Services providers except R/C or others upto 10% of TO/5L(h)" },
+    { s: "Sec 10(2A)", kind: "Section", act: "CGST", sa: "4.4", cb: 7, t: "Option for person ineligible u/ss (1)/(2): [[m:MINE]]" },
+    { s: "Sec 10(5)", kind: "Section", act: "CGST", sa: "4.NA", cb: 7, t: "PO believes contravention/not eligible\n[[m:OAK]] of HP (40L/20L)" },
+    { s: "Sec 22", kind: "Section", act: "CGST", sa: "5.2", cb: 8, t: "Person liable to register: [[m:M²NT]] (10L), [[m:PUMAS]] of TG (20L), [[m:OAK]] of HP (40L/20L)" },
+    { s: "Sec 2(6) AT", kind: "Section", act: "CGST", sa: "5.1", cb: 8, t: "Aggregate Turnover: [[m:TIEE]]\nTIEE = TS, Interstate supplies of persons having same PAN, ES, Exports" },
+    { s: "Sec 23", kind: "Section", act: "CGST", sa: "5.5", cb: 8, t: "Person not liable to register: [[m:TIPBET]]" },
+    { s: "Sec 24", kind: "Section", act: "CGST", sa: "5.6", cb: 8, t: "Compulsory Registration: [[m:CREATIONS]]\nCREATIONS = CTP, RCM, ECO, Agent, TDS/TCS, IDS/Interstate, OIDAR/OMG, NRTP, Such other persons" },
+    { s: "Sec 25(1)", kind: "Section", act: "CGST", sa: "5.9", cb: 9, t: "Procedure for Registration" },
+    { s: "Rule 8", kind: "Rule", act: "CGST", sa: "5.9", cb: 9, t: "Application: [[f:REG-01]] (Declar + Docs), [[f:REG-02]] (Ack)" },
+    { s: "Rule 9", kind: "Rule", act: "CGST", sa: "5.11", cb: 9, t: "Verification: [[f:REG-03]] (Notice), [[f:REG-04]] (CID), [[f:REG-05]] (reject)" },
+    { s: "Rule 10", kind: "Rule", act: "CGST", sa: "5.12", cb: 9, t: "Issue of RC: [[f:REG-06]]" },
+    { s: "Rule 10A", kind: "Rule", act: "CGST", sa: "5.12", cb: 9, t: "Furnish Bank details within 30 days" },
+    { s: "Rule 10B", kind: "Rule", act: "CGST", sa: "5.13", cb: 9, t: "AA for [[m:RRR]]\nRRR = Refund u/r 89, Refund u/r 96, Revocation u/f Reg 21" },
+    { s: "Rule 9A", kind: "Rule", act: "CGST", sa: "5.16", cb: 9, t: "Grant of RC electronically within 3 WDs (On identification of portal)" },
+    { s: "Rule 18", kind: "Rule", act: "CGST", sa: "5.13", cb: 9, t: "Display RC & GSTIN on name board" },
+    { s: "Rule 25", kind: "Rule", act: "CGST", sa: "5.12", cb: 9, t: "PV in certain cases: [[f:REG-30]] (verification report)" },
+    { s: "Rule 14A", kind: "Rule", act: "CGST", sa: "5.14", cb: 10, t: "Fastrack Registration" },
+    { s: "Sec 25", kind: "Section", act: "CGST", sa: "5.17", cb: 11, t: "[[(2)]] Sep Regn -> [[r:Rule 11]]: Sep Appln\n[[(3)]] Voluntary Regn\n[[(4)]] DP\n[[(5)]] Est. of DP\n[[(6)]] PAN Mandatory\n[[(6A)]] AA on notified date\n[[(6B)]] AA (for [[I]]ndividuals)\n[[(6C)]] AA (Authorized signatory, Managing & authorized partners, Karta) from 1/4/20 -> [[m:I AM Karta]]\nI AM Karta = Individuals, Authorized signatory, Managing & authorized partners, Karta\n[[(6D)]] AA NA to [[m:NDL PSU]]\nNDL PSU = Not a citizen, Dept/estt of CG/SG, Local authority, PSU, Statutory body, UIN Holders\n[[(7)]] NRTP -> [[f:REG-09]]\n[[(8)]] Suo-Motu Regn -> [[r:Rule 16]]\n[[(9)]] UIN -> [[f:REG-13]] (Appln)" },
+    { s: "Sec 26", kind: "Section", act: "CGST", sa: "5.21", cb: 11, t: "Deemed grant/reject across CGST/SGST/UTGST" },
+    { s: "Rule 12", kind: "Rule", act: "CGST", sa: "5.18", cb: 11, t: "TDS deductor/TCS Collector -> [[f:REG-07]] (Appln)" },
+    { s: "Sec 27", kind: "Section", act: "CGST", sa: "5.21", cb: 12, t: "CTP/NRTP: CTP: [[f:REG-01]], NRTP: [[f:REG-09]] + PP\n[[f:REG-06]] (grant)\n[[r:Rule 15]]: Extn -> [[f:REG-11]]: grant" },
+    { s: "Sec 28", kind: "Section", act: "CGST", sa: "5.22", cb: 12, t: "Amendment: [[f:REG-14]] (Appln), [[f:REG-15]] (grant)" },
+    { s: "Sec 29", kind: "Section", act: "CGST", sa: "5.24", cb: 13, t: "Cancellation/Suspension of Registration\n(1) Suo-Motu -> [[r:Rule 22]]; Appln by RP/Legal Heir -> [[r:Rule 20]]\n(2) PO Cancels: [[r:Rule 21]]" }
+    // ---------- Page 5 goes here ----------
   ]
 });
