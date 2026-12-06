@@ -16,6 +16,9 @@
   const rich = (s) => esc(s).replace(/\[\[(?:[a-z]:)?(.+?)\]\]/g, '<span class="r">$1</span>').replace(/\{(.+?)\}/g, '<b class="hl">$1</b>');
   const plain = (s) => s.replace(/\[\[(?:[a-z]:)?(.+?)\]\]/g, "$1").replace(/\{(.+?)\}/g, "$1");
   const cloze = (t, pos) => { let i = -1; return t.replace(SPRE, (m) => (++i === pos ? "_____" : m)); };
+  // anything that is not CGST (e.g. IGST) gets a blue look
+  const isNC = (c) => !!c.act && c.act !== "CGST";
+  const pill = (c) => `<b class="actpill">${esc(c.act)}</b>`;
 
   // ---------- prefs
   const saved = safeParse(localStorage.getItem(PREF));
@@ -261,8 +264,10 @@
     const c = q.c, d = byDeck[c.deck];
     const chTxt = c.chs[0] === "—" ? "" : chLabel(d, c.chs.join(", "));
     const colsTxt = (d.cols || []).filter((x) => c[x.k] != null).map((x) => x.label + " " + c[x.k]);
-    const meta = `<span>${esc(d.short || d.name)}${c.act ? " · " + c.act : ""} · ${QL[q.qt]}</span><span>${esc([chTxt, ...colsTxt].filter(Boolean).join(" · "))}</span>`;
+    const actHtml = c.act ? " · " + (isNC(c) ? pill(c) : esc(c.act)) : "";
+    const meta = `<span>${esc(d.short || d.name)}${actHtml} · ${QL[q.qt]}</span><span>${esc([chTxt, ...colsTxt].filter(Boolean).join(" · "))}</span>`;
     $("fMeta").innerHTML = meta; $("bMeta").innerHTML = meta;
+    $("card").classList.toggle("nc", isNC(c));
     if (q.qt === "s2t") { setFace("fText", secHtml(c), false); setFace("bText", rich(c.t), true); }
     else if (q.qt === "t2s") { setFace("fText", rich(c.t), true); setFace("bText", secHtml(c), false); }
     else {
@@ -418,7 +423,7 @@
     $("thead").innerHTML = "<tr>" + th("sec", "Section", "sticky") + th("chapter", "Chapter") + colDefs.map((x) => th("col:" + x.k, x.label)).join("") + "<th>Topic</th>" + th("status", "Status") + "</tr>";
     $("tbody").innerHTML = rows.map((c) => {
       const st = cardState(c), d = byDeck[c.deck];
-      return `<tr><td class="sticky sec">${secHtml(c)}${multi ? `<div class="sub">${esc(d.short || d.name)}</div>` : ""}</td>` +
+      return `<tr class="${isNC(c) ? "nc" : ""}"><td class="sticky sec">${secHtml(c)}${isNC(c) ? `<div class="sub">${pill(c)}</div>` : ""}${multi ? `<div class="sub">${esc(d.short || d.name)}</div>` : ""}</td>` +
         `<td class="num">${esc(c.chs.join(", "))}</td>` +
         colDefs.map((x) => `<td class="num">${c[x.k] != null ? esc(c[x.k]) : ""}</td>`).join("") +
         `<td class="topic">${rich(c.t)}</td><td class="st"><span class="dot ${st}"></span>${STL[st]}</td></tr>`;
