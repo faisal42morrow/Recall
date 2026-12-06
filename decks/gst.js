@@ -127,7 +127,27 @@ window.DECKS.push({
     { s: "Rule 12", kind: "Rule", act: "CGST", sa: "5.18", cb: 11, t: "TDS deductor/TCS Collector -> [[f:REG-07]] (Appln)" },
     { s: "Sec 27", kind: "Section", act: "CGST", sa: "5.21", cb: 12, t: "CTP/NRTP: CTP: [[f:REG-01]], NRTP: [[f:REG-09]] + PP\n[[f:REG-06]] (grant)\n[[r:Rule 15]]: Extn -> [[f:REG-11]]: grant" },
     { s: "Sec 28", kind: "Section", act: "CGST", sa: "5.22", cb: 12, t: "Amendment: [[f:REG-14]] (Appln), [[f:REG-15]] (grant)" },
-    { s: "Sec 29", kind: "Section", act: "CGST", sa: "5.24", cb: 13, t: "Cancellation/Suspension of Registration\n(1) Suo-Motu -> [[r:Rule 22]]; Appln by RP/Legal Heir -> [[r:Rule 20]]\n(2) PO Cancels: [[r:Rule 21]]" }
-    // ---------- Page 5 goes here ----------
+    { s: "Sec 29", kind: "Section", act: "CGST", sa: "5.24", cb: 13, t: "Cancellation/Suspension of Registration\n(1) Suo-Motu -> [[r:Rule 22]]; Appln by RP/Legal Heir -> [[r:Rule 20]]\n(2) PO Cancels: [[r:Rule 21]]" },
+    // ---------- Page 5 ----------
+    { s: "Rule 21A", kind: "Rule", act: "CGST", sa: "5.27", cb: 12, t: "Suspension of Registration." },
+    { s: "Sec 30", kind: "Section", act: "CGST", sa: "5.29", cb: 13, t: "Revocation of cancellation: [[f:REG-21]] (Appl'n), [[f:REG-23]] (SCN), [[f:REG-24]] (CID), [[f:REG-22]] (Order)" },
+    { s: "Sec 11(1)", kind: "Section", act: "CGST", sa: "6.1", cb: 14, t: "Power to govt. exempt in public interest" },
+    { s: "Sec 11(2)", kind: "Section", act: "CGST", sa: "6.1", cb: 14, t: "Special exemption." },
+    { s: "Sec 11(3)", kind: "Section", act: "CGST", sa: "6.1", cb: 14, t: "Explanation (<1y -> retrospective effect)" },
+    { s: "Sec 11A", kind: "Section", act: "CGST", sa: "6.1", cb: 14, t: "Not to recover GST not/short paid as a result of general practice" },
+    { s: "Notn 12/2017-CT(R) / 09/2017-IT(R)", kind: "Other", act: "CGST", sa: "6.NA", cb: "NA", t: "Notification that exempted services, from GST." },
+    { s: "Sec 16(1)", kind: "Section", act: "CGST", sa: "12.2", cb: 35, t: "Eligibility (RP + G/S/B used in his business + credit to ECL)" },
+    { s: "Sec 16(2)", kind: "Section", act: "CGST", sa: "12.2", cb: 35, t: "Conditions r/w [[r:Rule 36]]: [[m:BIRDS]] + [[m:DVTGP]] + [[m:FMS]]\nBIRDS = {B}ill of entry, {I}SD invoice/CN, {R}CM invoice (Sec 31(1)(f)), {D}ebit note, {S}upplier's invoice\nDVTGP = {D}escription, {V}alue, {T}ax, {G}STIN (of both), {P}OS (if interstate)\nFMS = {F}raud, wilful {M}isstatement, {S}uppression of facts" },
+    { s: "Sec 41", kind: "Section", act: "CGST", sa: "12.4", cb: 35, t: "[[(1)]] Claim ITC as self-assessed\n[[(2)]] Reverse ITC ([[r:Rule 37A]]) if tax not paid by supplier." },
+    { s: "Rule 37", kind: "Rule", act: "CGST", sa: "12.4", cb: 36, t: "Reversal of ITC on non-payment of consideration." },
+    { s: "Sec 16(3)", kind: "Section", act: "CGST", sa: "12.5", cb: 36, t: "No ITC if GST capitalized" },
+    { s: "Sec 16(4)", kind: "Section", act: "CGST", sa: "12.5", cb: 36, t: "Max time limit to claim ITC." },
+    { s: "Sec 16(6)", kind: "Section", act: "CGST", sa: "12.6", cb: 36, t: "ITC availment in case of cancellation of registration and revocation" },
+    { s: "Sec 17", kind: "Section", act: "CGST", sa: "12.7", cb: 37, t: "[[(1)]] Business + Personal\n[[(2)]] Taxable + Exempt\n[[(3)]] Value of ES for sec 17" },
+    { s: "Sec 17(4)", kind: "Section", act: "CGST", sa: "12.8", cb: 37, t: "Apportionment for NBF r/w [[r:Rule 38]] (50%)" },
+    { s: "Sec 17(5)", kind: "Section", act: "CGST", sa: "12.9", cb: 39, t: "Blocked Credit\n[[(a)]] MV\n[[(aa)]] VA\n[[(ab)]] SIR for MVA\n[[(b)]][[(i)]] [[m:HOT F&B of LIC]]\nHOT F&B of LIC = {H}ealth services, {O}utdoor catering, beauty {T}reatment, {F}ood & {B}everages, {L}easing of MVA, life & health {I}nsurance, {C}osmetic & plastic surgery\n[[(ii)]] Membership\n[[(iii)]] travel to EE\n[[(c)]] WCS for IMP\n[[(d)]] GSB for IMP\n[[(e)]] Sec 10\n[[(f)]] NRTP\n[[(fa)]] CSR\n[[(g)]] Personal use\n[[(h)]] lost, stolen, destroyed\n[[(i)]] Sec 74 upto 23-24" },
+    { s: "Sec 17(6)", kind: "Section", act: "CGST", sa: "12.17", cb: 38, t: "Method of Apportionment = [[r:Rule 42]] for I/IS, [[r:Rule 43]] for CGs" },
+    { s: "Sec 18(1)", kind: "Section", act: "CGST", sa: "12.20", cb: 40, t: "Claim ITC in manner as per [[r:Rule 40]] (5%)" }
+    // ---------- Page 6 goes here ----------
   ]
 });

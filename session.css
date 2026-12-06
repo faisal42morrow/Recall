@@ -29,3 +29,11 @@
 /* mnemonic letter highlight: {T}S -> marker on the T */
 :root{--hlbg:rgba(245,197,66,.55)}
 .hl{font-weight:800;background:var(--hlbg);border-radius:3px;padding:0 2px;color:inherit}
+
+/* non-CGST (e.g. IGST) cards: blue */
+:root{--nc:#4f8cff;--ncbg:rgba(79,140,255,.10)}
+@media (prefers-color-scheme: light){:root{--nc:#1f5fd6;--ncbg:rgba(31,95,214,.08)}}
+.actpill{display:inline-block;background:var(--nc);color:#fff;border-radius:99px;padding:1px 8px;font-size:11px;font-weight:700;letter-spacing:.03em}
+.card.nc .face{border-color:var(--nc);background:linear-gradient(var(--ncbg),var(--ncbg)),var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.18),0 0 0 1px var(--nc)}
+tr.nc td{background:linear-gradient(var(--ncbg),var(--ncbg)),var(--panel)}
+tr.nc td.sticky{box-shadow:inset 4px 0 0 var(--nc)}
