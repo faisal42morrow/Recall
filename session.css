@@ -25,3 +25,7 @@
 .subj .chip.on{background:var(--text);color:var(--bg)}
 .bar{margin-bottom:8px}
 .bar select{flex:1;min-width:110px}
+
+/* mnemonic letter highlight: {T}S -> marker on the T */
+:root{--hlbg:rgba(245,197,66,.55)}
+.hl{font-weight:800;background:var(--hlbg);border-radius:3px;padding:0 2px;color:inherit}
