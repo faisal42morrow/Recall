@@ -13,8 +13,8 @@
 
   const safeParse = (s) => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
   const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
-  const rich = (s) => esc(s).replace(/\[\[(?:[a-z]:)?(.+?)\]\]/g, '<span class="r">$1</span>');
-  const plain = (s) => s.replace(/\[\[(?:[a-z]:)?(.+?)\]\]/g, "$1");
+  const rich = (s) => esc(s).replace(/\[\[(?:[a-z]:)?(.+?)\]\]/g, '<span class="r">$1</span>').replace(/\{(.+?)\}/g, '<b class="hl">$1</b>');
+  const plain = (s) => s.replace(/\[\[(?:[a-z]:)?(.+?)\]\]/g, "$1").replace(/\{(.+?)\}/g, "$1");
   const cloze = (t, pos) => { let i = -1; return t.replace(SPRE, (m) => (++i === pos ? "_____" : m)); };
 
   // ---------- prefs
@@ -247,6 +247,15 @@
     S = { keys: keys.slice(), i: 0, res: {} };
     view = "session"; showView(); showCurrent();
   }
+  // On a mnemonic question, hide the expansion lines ("TIEE = {T}S, ..." / "A = ...") so they don't give the answer away
+  const EXPLINE = /^[^=]{1,40}\s=\s/;
+  function hideExpansions(t) {
+    const out = []; let hid = false;
+    t.split("\n").forEach((l) => {
+      if (EXPLINE.test(plain(l).trim())) { if (!hid) out.push("…"); hid = true; } else { out.push(l); hid = false; }
+    });
+    return out.join("\n");
+  }
   function setFace(id, html, small) { $(id).innerHTML = html; $(id).classList.toggle("small", !!small); }
   function showQ(q) {
     const c = q.c, d = byDeck[c.deck];
@@ -257,7 +266,7 @@
     if (q.qt === "s2t") { setFace("fText", secHtml(c), false); setFace("bText", rich(c.t), true); }
     else if (q.qt === "t2s") { setFace("fText", rich(c.t), true); setFace("bText", secHtml(c), false); }
     else {
-      setFace("fText", `<div class="lbl">${secHtml(c)}</div>${rich(cloze(c.t, q.pos))}`, true);
+      setFace("fText", `<div class="lbl">${secHtml(c)}</div>${rich(q.qt === "m" ? hideExpansions(cloze(c.t, q.pos)) : cloze(c.t, q.pos))}`, true);
       setFace("bText", `<div class="ans"><span class="r">${esc(q.sp.text)}</span></div><div class="ctx">${rich(c.t)}</div>`, true);
     }
   }
