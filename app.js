@@ -187,7 +187,8 @@
     if (v === null) return;
     const key = v.trim();
     lsSet(SK, key || null);
-    if (!key) { setSync("Set up sync"); return; }
+    if (!key) { setSync("Set up sync"); try { sessionStorage.removeItem("recall:edit"); } catch (e) {} setEditUi(); return; }
+    setEditUi();
     markAllDirty();
     await syncNow();
   };
@@ -289,15 +290,39 @@
     $("tabBrowse").classList.toggle("on", !t);
     ["setup", "session", "result"].forEach((v) => $(v).classList.toggle("hidden", view !== v));
   }
+  // Spread related questions apart: the same card's questions (topic->answer / answer->topic / cloze) never come back to back,
+  // and neighbouring sections of one family (Sec 31(1)..(7), Rule 46/46A) are kept apart too. Stays random; keeps "weakest first" priority.
+  const GAP_CARD = 8, GAP_FAM = 2;
+  const famOf = (c) => c.deck + "|" + (c.act || "") + "|" + ((c.s.match(/^\D*?\s*\d+/) || [c.s])[0]);
+  function spread(keys) {
+    const rest = keys.slice(), out = [], lastCard = new Map(), lastFam = new Map();
+    while (rest.length) {
+      const n = out.length;
+      let pick = -1, best = 0, bestScore = -1;
+      for (let i = 0; i < rest.length; i++) {
+        const c = qById[rest[i]].c, f = famOf(c);
+        const dc = n - (lastCard.has(c.eid) ? lastCard.get(c.eid) : -1e9);
+        const df = n - (lastFam.has(f) ? lastFam.get(f) : -1e9);
+        if (dc > GAP_CARD && df > GAP_FAM) { pick = i; break; }
+        const score = Math.min(dc, GAP_CARD + 1) * 100 + Math.min(df, GAP_FAM + 1); // nothing clean left: take the one furthest from its relatives
+        if (score > bestScore) { bestScore = score; best = i; }
+      }
+      if (pick < 0) pick = best;
+      const k = rest.splice(pick, 1)[0], c = qById[k].c;
+      lastCard.set(c.eid, n); lastFam.set(famOf(c), n);
+      out.push(k);
+    }
+    return out;
+  }
   function startFromPaper() {
     let keys = pool().map((q) => q.key);
     if (prefs.ord === "rand") shuffle(keys);
     else if (prefs.ord === "weak") { shuffle(keys); keys.sort((a, b) => rank[stateOfQ(qById[a])] - rank[stateOfQ(qById[b])]); }
     if (prefs.n !== "all") keys = keys.slice(0, +prefs.n);
-    if (keys.length) startSession(keys);
+    if (keys.length) startSession(keys, prefs.ord !== "seq");
   }
-  function startSession(keys) {
-    S = { keys: keys.slice(), i: 0, res: {} };
+  function startSession(keys, spreadIt) {
+    S = { keys: spreadIt ? spread(keys) : keys.slice(), i: 0, res: {} };
     view = "session"; showView(); showCurrent();
   }
   // On a mnemonic question, hide the expansion lines ("TIEE = {T}S, ..." / "A = ...") so they don't give the answer away
@@ -376,8 +401,8 @@
   }
   $("result").addEventListener("click", (e) => {
     const a = e.target.dataset.act; if (!a) return;
-    if (a === "retry") startSession(shuffle(S.missed.slice()));
-    else if (a === "again") startSession(shuffle(S.keys.slice()));
+    if (a === "retry") startSession(shuffle(S.missed.slice()), true);
+    else if (a === "again") startSession(shuffle(S.keys.slice()), true);
     else { view = "setup"; showView(); updateSetup(); }
   });
   $("startBtn").onclick = startFromPaper;
@@ -546,6 +571,9 @@
     return r.ok;
   };
   function setEditUi() {
+    const hasKey = !!lsGet(SK);
+    if (!hasKey) editOn = false;
+    $("editBtn").classList.toggle("hidden", !hasKey);
     $("editBtn").textContent = editOn ? "✎ Edit: ON" : "✎ Enable edit";
     $("editBtn").classList.toggle("active", editOn);
     $("edCur").classList.toggle("hidden", !editOn);
