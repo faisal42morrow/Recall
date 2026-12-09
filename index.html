@@ -10,7 +10,8 @@
 <body>
 <header>
   <div class="brand">Recall</div>
-  <button id="syncBtn" class="ghost">☁ Set up sync</button>
+  <div class="hbtns"><button id="editBtn" class="ghost">✎ Enable edit</button>
+  <button id="syncBtn" class="ghost">☁ Set up sync</button></div>
 </header>
 
 <nav class="tabs">
@@ -56,6 +57,7 @@
     <div class="sbar">
       <span id="sProg"></span>
       <div class="pbar"><i id="pfill"></i></div>
+      <button id="edCur" class="ghost hidden">✎ Edit</button>
       <button id="endBtn" class="ghost">End</button>
     </div>
     <div id="scene" class="scene">
@@ -100,6 +102,22 @@
     </table>
   </div>
 </section>
+
+<dialog id="edDlg">
+  <div class="edbox">
+    <h3 id="edTitle">Edit</h3>
+    <label>Section / label <input id="edS"></label>
+    <div id="edCols" class="edcols"></div>
+    <div class="lblt">Topic</div>
+    <div class="tb" id="edTb"></div>
+    <textarea id="edT" rows="9" spellcheck="false"></textarea>
+    <div class="edhint">Select text, then tap a tag. Or tap a tag first and type inside it. <b>Letter</b> = yellow mnemonic letter, e.g. <code>{T}axes</code>. Put an expansion on its own line like <code>TIEE = {T}S, {I}nterstate…</code></div>
+    <div class="lblt">Preview</div>
+    <div class="edprev" id="edPrev"></div>
+    <div id="edMsg" class="edmsg"></div>
+    <div class="edbtns"><button type="button" id="edReset" class="ghost danger hidden">Reset to original</button><span class="spc"></span><button type="button" id="edCancel" class="ghost">Cancel</button><button type="button" id="edSave" class="start">Save</button></div>
+  </div>
+</dialog>
 
 <footer>
   <button id="exportBtn" class="ghost">Export progress</button>

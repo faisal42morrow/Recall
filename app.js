@@ -33,11 +33,13 @@
     try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) {}
   };
 
-  // ---------- normalise decks -> cards -> questions
-  const byDeck = {}, cards = [], allQ = [], qById = {};
+  // ---------- normalise decks -> cards -> questions (build() can be re-run after edits)
+  const byDeck = {}, cards = [], allQ = [], qById = {}, cardById = {};
   const QSUFFIX = /\|(s2t|t2s|[a-z]:\d+)$/;
+  const EDK = "recall:v3:edits", EDP = "recall:v3:editspend";
+  const edits = safeParse(localStorage.getItem(EDK)); // "deck#act|origSection" -> {s,t,<cols>,ts} | {reset:true,ts}
   decks.forEach((d, di) => {
-    byDeck[d.id] = d; d.idx = di; d.kinds = [];
+    byDeck[d.id] = d; d.idx = di;
     const raw = localStorage.getItem(KEY(d.id));
     d.progress = safeParse(raw);
     if (!raw) { // migrate v2 progress (one status per card) to the per-question keys
@@ -45,22 +47,37 @@
       Object.keys(old).forEach((k) => { d.progress[k + "|s2t"] = old[k]; d.progress[k + "|t2s"] = old[k]; });
       if (Object.keys(old).length) try { localStorage.setItem(KEY(d.id), JSON.stringify(d.progress)); } catch (e) {}
     }
-    d.cards.forEach((c, i) => {
-      c.deck = d.id; c.i = i; c.dk = di;
-      const ch = c.ch !== undefined ? c.ch : d.chapterOf ? d.chapterOf(c) : null;
-      c.chs = ch == null ? ["—"] : (Array.isArray(ch) ? ch : [ch]).map(String);
-      c.sp = []; c.t.replace(SPRE, (m, ty, tx) => { c.sp.push({ type: ty, text: tx }); return m; });
-      if (!d.kinds.includes(c.kind)) d.kinds.push(c.kind);
-      const base = (c.act || "") + "|" + c.s;
-      c.qs = [
-        { id: base + "|s2t", qt: "s2t", c },
-        { id: base + "|t2s", qt: "t2s", c },
-      ];
-      c.sp.forEach((sp, pos) => c.qs.push({ id: base + "|" + sp.type + ":" + pos, qt: sp.type, pos, sp, c }));
-      c.qs.forEach((q) => { allQ.push(q); qById[d.id + "#" + q.id] = q; q.key = d.id + "#" + q.id; });
-      cards.push(c);
-    });
   });
+  function build() {
+    cards.length = 0; allQ.length = 0;
+    Object.keys(qById).forEach((k) => delete qById[k]);
+    Object.keys(cardById).forEach((k) => delete cardById[k]);
+    decks.forEach((d, di) => {
+      d.kinds = [];
+      const fields = ["s", "t"].concat((d.cols || []).map((x) => x.k));
+      d.cards.forEach((c, i) => {
+        if (!c.o) { c.o = {}; fields.forEach((k) => (c.o[k] = c[k])); c.id = (c.act || "") + "|" + c.s; } // id = ORIGINAL label, so progress survives renames
+        c.eid = d.id + "#" + c.id; cardById[c.eid] = c;
+        const e = edits[c.eid], ov = e && !e.reset ? e : null;
+        fields.forEach((k) => { c[k] = ov && ov[k] != null && ov[k] !== "" ? ov[k] : c.o[k]; });
+        c.edited = !!ov;
+        c.deck = d.id; c.i = i; c.dk = di;
+        const ch = c.ch !== undefined ? c.ch : d.chapterOf ? d.chapterOf(c) : null;
+        c.chs = ch == null ? ["—"] : (Array.isArray(ch) ? ch : [ch]).map(String);
+        c.sp = []; c.t.replace(SPRE, (m, ty, tx) => { c.sp.push({ type: ty, text: tx }); return m; });
+        if (!d.kinds.includes(c.kind)) d.kinds.push(c.kind);
+        const base = c.id;
+        c.qs = [
+          { id: base + "|s2t", qt: "s2t", c },
+          { id: base + "|t2s", qt: "t2s", c },
+        ];
+        c.sp.forEach((sp, pos) => c.qs.push({ id: base + "|" + sp.type + ":" + pos, qt: sp.type, pos, sp, c }));
+        c.qs.forEach((q) => { allQ.push(q); qById[d.id + "#" + q.id] = q; q.key = d.id + "#" + q.id; });
+        cards.push(c);
+      });
+    });
+  }
+  build();
   const saveProgress = (d) => { try { localStorage.setItem(KEY(d.id), JSON.stringify(d.progress)); } catch (e) {} };
   const stateOfQ = (q) => (byDeck[q.c.deck].progress[q.id] || {}).st || "new";
   const cardState = (c) => {
@@ -81,8 +98,8 @@
   const pending = new Set(safeParse(lsGet(PEND)).k || []);
   const persistPending = () => lsSet(PEND, JSON.stringify({ k: [...pending] }));
   const setSync = (txt) => { $("syncBtn").textContent = "☁ " + txt; };
-  async function api(method, body) {
-    const r = await fetch("/api/progress", {
+  async function api(method, body, path) {
+    const r = await fetch(path || "/api/progress", {
       method, headers: { "content-type": "application/json", "x-sync-key": lsGet(SK) || "" },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -124,8 +141,41 @@
       return touched.size;
     } catch (e) { syncErr(e); return 0; }
   }
+  const epend = new Set(safeParse(lsGet(EDP)).k || []);
+  const persistEP = () => lsSet(EDP, JSON.stringify({ k: [...epend] }));
+  const saveEdits = () => lsSet(EDK, JSON.stringify(edits));
+  async function pullEdits() {
+    if (!lsGet(SK)) return false;
+    try {
+      const { items } = await api("GET", null, "/api/edits");
+      let changed = false;
+      Object.keys(items || {}).forEach((k) => {
+        const rem = items[k], loc = edits[k];
+        if (!loc || (rem.ts || 0) > (loc.ts || 0)) { edits[k] = rem; changed = true; }
+      });
+      if (changed) saveEdits();
+      return changed;
+    } catch (e) { return false; }
+  }
+  async function flushEdits() {
+    if (!lsGet(SK) || !epend.size) return;
+    const items = {};
+    epend.forEach((k) => { if (edits[k]) items[k] = edits[k]; else epend.delete(k); });
+    const sent = Object.keys(items);
+    if (!sent.length) { persistEP(); return; }
+    try { await api("POST", { items }, "/api/edits"); sent.forEach((k) => epend.delete(k)); persistEP(); }
+    catch (e) { /* stays queued, retried on next sync */ }
+  }
+  let needRebuild = false;
+  function rebuild() {
+    if (view === "session") { needRebuild = true; return; }
+    needRebuild = false; build(); renderPaper(); updateSetup();
+    if (prefs.tab === "browse") renderTable();
+  }
   async function syncNow() {
     if (!lsGet(SK)) { setSync("Set up sync"); return; }
+    if (await pullEdits()) rebuild();
+    await flushEdits();
     await pull();
     await flush();
     if (view === "setup") updateSetup();      // never disturb a running session
@@ -303,6 +353,7 @@
   function skip() { if (view !== "session") return; S.res[current.key] = "skip"; advance(); }
   function finish() {
     view = "result"; current = null;
+    if (needRebuild) rebuild();
     const r = { ok: 0, hard: 0, fail: 0, skip: 0, left: 0 };
     S.keys.forEach((k) => { const v = S.res[k]; v ? r[v]++ : r.left++; });
     const missed = S.keys.filter((k) => S.res[k] === "hard" || S.res[k] === "fail");
@@ -423,7 +474,7 @@
     $("thead").innerHTML = "<tr>" + th("sec", "Section", "sticky") + th("chapter", "Chapter") + colDefs.map((x) => th("col:" + x.k, x.label)).join("") + "<th>Topic</th>" + th("status", "Status") + "</tr>";
     $("tbody").innerHTML = rows.map((c) => {
       const st = cardState(c), d = byDeck[c.deck];
-      return `<tr class="${isNC(c) ? "nc" : ""}"><td class="sticky sec">${secHtml(c)}${isNC(c) ? `<div class="sub">${pill(c)}</div>` : ""}${multi ? `<div class="sub">${esc(d.short || d.name)}</div>` : ""}</td>` +
+      return `<tr class="${isNC(c) ? "nc" : ""}"><td class="sticky sec">${secHtml(c)}${editOn ? `<button class="ed" data-eid="${esc(c.eid)}" title="Edit">✎</button>` : ""}${c.edited ? `<div class="sub">edited</div>` : ""}${isNC(c) ? `<div class="sub">${pill(c)}</div>` : ""}${multi ? `<div class="sub">${esc(d.short || d.name)}</div>` : ""}</td>` +
         `<td class="num">${esc(c.chs.join(", "))}</td>` +
         colDefs.map((x) => `<td class="num">${c[x.k] != null ? esc(c[x.k]) : ""}</td>`).join("") +
         `<td class="topic">${rich(c.t)}</td><td class="st"><span class="dot ${st}"></span>${STL[st]}</td></tr>`;
@@ -487,10 +538,98 @@
     }
   };
 
+  // ---------- EDIT MODE (unlocked only when the server accepts your sync key)
+  let editOn = false, edCard = null;
+  try { editOn = sessionStorage.getItem("recall:edit") === "1" && !!lsGet(SK); } catch (e) {}
+  const checkKey = async (key) => {
+    const r = await fetch("/api/edits", { method: "POST", headers: { "content-type": "application/json", "x-sync-key": key }, body: JSON.stringify({ check: true }) });
+    return r.ok;
+  };
+  function setEditUi() {
+    $("editBtn").textContent = editOn ? "✎ Edit: ON" : "✎ Enable edit";
+    $("editBtn").classList.toggle("active", editOn);
+    $("edCur").classList.toggle("hidden", !editOn);
+    if (prefs.tab === "browse") renderTable();
+  }
+  $("editBtn").onclick = async () => {
+    if (editOn) { editOn = false; try { sessionStorage.removeItem("recall:edit"); } catch (e) {} setEditUi(); return; }
+    let key = lsGet(SK) || "", ok = false;
+    try {
+      ok = key ? await checkKey(key) : false;
+      if (!ok) {
+        const v = prompt("Enter your sync key to unlock editing:");
+        if (v === null) return;
+        key = v.trim(); ok = await checkKey(key);
+        if (!ok) { alert("That key doesn't match, so editing stays locked."); return; }
+        lsSet(SK, key); markAllDirty(); syncNow();
+      }
+    } catch (e) { alert("Can't reach the server right now. Try again when you're online."); return; }
+    editOn = true; try { sessionStorage.setItem("recall:edit", "1"); } catch (e) {}
+    setEditUi();
+  };
+  const TAGS = [["m", "Mnemonic"], ["r", "Rule"], ["f", "Form"], ["p", "Para"], ["n", "Notif"], ["c", "Circular"], ["o", "Other"], ["", "Red only"]];
+  $("edTb").innerHTML = TAGS.map(([k, l]) => `<button type="button" class="tg" data-open="[[${k ? k + ":" : ""}" data-close="]]">${l}</button>`).join("") +
+    `<button type="button" class="tg hlb" data-open="{" data-close="}">Letter</button><button type="button" class="tg" data-clear="1">Clear tags</button>`;
+  $("edTb").addEventListener("mousedown", (e) => e.preventDefault()); // keep the text selection
+  $("edTb").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const ta = $("edT"), a = ta.selectionStart, z = ta.selectionEnd, v = ta.value, sel = v.slice(a, z);
+    let ins, pos;
+    if (b.dataset.clear) { if (!sel) return; ins = plain(sel); pos = a + ins.length; }
+    else {
+      const o = b.dataset.open, c = b.dataset.close;
+      ins = o + sel + c; pos = sel ? a + ins.length : a + o.length; // nothing selected -> caret lands inside, just type
+    }
+    ta.value = v.slice(0, a) + ins + v.slice(z);
+    ta.focus(); ta.setSelectionRange(pos, pos); edPrev();
+  });
+  const edPrev = () => { $("edPrev").innerHTML = rich($("edT").value); };
+  $("edT").addEventListener("input", edPrev);
+  const spSeq = (t) => [...t.matchAll(/\[\[([a-z]):/g)].map((m) => m[1]).join("");
+  function openEditor(c) {
+    if (!c) return;
+    edCard = c; const d = byDeck[c.deck];
+    $("edTitle").textContent = "Edit " + c.o.s + (c.act ? " · " + c.act : "");
+    $("edS").value = c.s; $("edT").value = c.t;
+    $("edCols").innerHTML = (d.cols || []).map((x) => `<label>${esc(x.label)}<input id="edc_${x.k}" value="${esc(c[x.k] == null ? "" : c[x.k])}"></label>`).join("");
+    $("edMsg").textContent = ""; $("edReset").classList.toggle("hidden", !c.edited);
+    edPrev(); $("edDlg").showModal();
+  }
+  $("tbody").addEventListener("click", (e) => { const b = e.target.closest(".ed"); if (b) openEditor(cardById[b.dataset.eid]); });
+  $("edCur").onclick = () => { if (current) openEditor(current.c); };
+  $("edCancel").onclick = () => $("edDlg").close();
+  function afterEdit() {
+    $("edDlg").close();
+    const wasSession = view === "session";
+    if (wasSession) needRebuild = false;
+    needRebuild = false; build(); renderPaper(); updateSetup();
+    if (wasSession && S) { current = qById[S.keys[S.i]] || current; showQ(current); }
+    if (prefs.tab === "browse") renderTable();
+    flushEdits();
+  }
+  $("edSave").onclick = () => {
+    const c = edCard, d = byDeck[c.deck];
+    const o = { ts: Date.now(), s: $("edS").value.trim(), t: $("edT").value.replace(/\s+$/, "") };
+    (d.cols || []).forEach((x) => (o[x.k] = $("edc_" + x.k).value.trim()));
+    const cnt = (re) => (o.t.match(re) || []).length;
+    if (!o.s || !o.t) { $("edMsg").textContent = "Section and Topic can't be empty."; return; }
+    if (cnt(/\[\[/g) !== cnt(/\]\]/g) || cnt(/\{/g) !== cnt(/\}/g)) { $("edMsg").textContent = "A tag isn't closed: every [[ needs ]] and every { needs }."; return; }
+    if (spSeq(o.t) !== spSeq(c.t) && !confirm("This adds, removes or reorders special items. Progress on that card's special-item questions may shift. Save anyway?")) return;
+    const same = o.s === c.o.s && o.t === c.o.t && (d.cols || []).every((x) => o[x.k] === String(c.o[x.k] == null ? "" : c.o[x.k]));
+    edits[c.eid] = same ? { reset: true, ts: o.ts } : o;
+    saveEdits(); epend.add(c.eid); persistEP(); afterEdit();
+  };
+  $("edReset").onclick = () => {
+    if (!confirm("Go back to the original text for this row?")) return;
+    edits[edCard.eid] = { reset: true, ts: Date.now() };
+    saveEdits(); epend.add(edCard.eid); persistEP(); afterEdit();
+  };
+
   // ---------- boot
   $("cntSel").value = prefs.n; $("ordSel").value = prefs.ord;
   renderPaper(); updateSetup(); showView();
   if (prefs.tab === "browse") renderTable();
+  setEditUi();
   setSync(lsGet(SK) ? "syncing…" : "Set up sync");
   syncNow();
 })();
