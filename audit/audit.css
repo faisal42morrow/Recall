@@ -1,0 +1,58 @@
+/* Audit tab. Uses the site's own colour variables (style.css), so light/dark both work. */
+.badge{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:99px;background:var(--ink);color:#fff;font-size:11px;line-height:18px;font-weight:700;vertical-align:middle}
+body.audit-open footer{display:none}
+#auditView{width:100%;max-width:720px;margin:0 auto;padding-bottom:48px}
+.ad-sub{display:flex;gap:6px;margin:0 0 12px}
+.ad-sub button{flex:1;padding:8px 6px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--mute);font-weight:600;font-size:13px}
+.ad-sub button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.ad-card{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:14px;margin-bottom:12px}
+.ad-h{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.ad-big{font-size:22px;font-weight:700;margin:4px 0 6px}
+.ad-note{font-size:13px;color:var(--mute);line-height:1.45}
+.ad-note b{color:var(--text)}
+.ad-pill{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;border:1px solid var(--line)}
+.ad-pill.good{color:var(--ok);border-color:var(--ok)}
+.ad-pill.tight,.ad-pill.more{color:var(--hard);border-color:var(--hard)}
+.ad-pill.high{color:var(--fail);border-color:var(--fail)}
+.ad-item{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.ad-t{font-weight:600;line-height:1.35}
+.ad-m{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--mute);margin:6px 0 10px}
+.ad-tag{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.ad-tag.star{color:var(--hard);border-color:var(--hard)}
+.ad-tag.pt{color:var(--text)}
+.ad-tag.slip{color:var(--fail);border-color:var(--fail)}
+.ad-g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ad-g button{border:0;border-radius:12px;padding:12px 6px;font-weight:600;font-size:14px;color:#fff}
+.ad-g .easy{background:var(--ok)}
+.ad-g .ok{background:var(--panel);color:var(--text);border:1px solid var(--text)}
+.ad-g .hard{background:var(--hard);color:#1b1500}
+.ad-g button:active{transform:scale(.98)}
+.ad-empty{text-align:center;color:var(--mute);padding:36px 10px;line-height:1.5}
+.ad-up{width:100%;border-collapse:collapse;font-size:13px;min-width:0}
+.ad-up td{padding:6px 0;border-bottom:1px solid var(--line);background:none}
+.ad-up td:last-child{text-align:right;color:var(--mute)}
+details.ad-ch{margin-bottom:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+details.ad-ch>summary{padding:12px 14px;cursor:pointer;font-weight:700;display:flex;justify-content:space-between;gap:10px;list-style:none}
+details.ad-ch>summary::-webkit-details-marker{display:none}
+details.ad-ch>summary span{font-weight:500;color:var(--mute);font-size:13px}
+.ad-row{display:flex;gap:12px;padding:10px 14px;border-top:1px solid var(--line);align-items:flex-start}
+.ad-row input[type=checkbox]{width:22px;height:22px;margin-top:1px;flex:none;accent-color:var(--ok)}
+.ad-row .ad-t{font-weight:500;font-size:14px}
+.ad-row .ad-m{margin:4px 0 0}
+.ad-row.done .ad-t{color:var(--mute)}
+.ad-link{background:none;border:0;color:var(--mute);text-decoration:underline;padding:0;font-size:12px}
+.ad-bars{position:relative;display:flex;align-items:flex-end;gap:3px;height:130px;margin:14px 0 4px;border-bottom:1px solid var(--line)}
+.ad-bars i{flex:1;min-width:6px;border-radius:3px 3px 0 0;background:var(--ok)}
+.ad-bars i.tight,.ad-bars i.more{background:var(--hard)}
+.ad-bars i.high{background:var(--fail)}
+.ad-line{position:absolute;left:0;right:0;border-top:1px dashed var(--mute);pointer-events:none}
+.ad-line span{position:absolute;right:0;top:-16px;font-size:11px;color:var(--mute)}
+.ad-axis{display:flex;gap:3px;font-size:10px;color:var(--mute)}
+.ad-axis span{flex:1;min-width:6px;text-align:center;overflow:visible;white-space:nowrap}
+.ad-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.ad-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}
+.ad-form input{width:100%}
+.ad-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ad-sync{text-align:center;font-size:12px;color:var(--mute);margin-top:6px}
+#adToast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;display:flex;gap:12px;align-items:center;max-width:92vw}
+#adToast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;padding:0}
