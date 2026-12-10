@@ -10,7 +10,7 @@
   const safe = (s) => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
-  const LS = "recall:audit:v1", PEND = "recall:audit:pend", UI = "recall:audit:ui", SK = "recall:v3:synckey";
+  const LS = "recall:audit:v1", PEND = "recall:audit:pend", UI = "recall:audit:ui2", SK = "recall:v3:synckey";
 
   const pad = (n) => String(n).padStart(2, "0");
   const today = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
@@ -22,12 +22,17 @@
   const topics = [];
   A.chapters.forEach((ch) => ch.topics.forEach((tp) => topics.push(Object.assign({}, tp, { chId: ch.id, chN: ch.n, chName: ch.name }))));
   const byId = {}; topics.forEach((t) => (byId[t.id] = t));
+  // whole-book map (audit/syllabus.js): which chapters exist, and how many pages each has
+  const syl = A.syllabus || [], pagesOf = (s) => s.to - s.from + 1;
+  const sylOf = (ch) => syl.find((s) => s.id === String(ch.n));
+  const pagesIndexed = A.chapters.reduce((a, ch) => { const s = sylOf(ch); return a + (s ? pagesOf(s) : ch.topics.length / 1.5); }, 0);
+  const defaultMpp = pagesIndexed ? topics.reduce((a, x) => a + x.min, 0) / pagesIndexed : 5; // my estimate, minutes per page
   const DB = Object.assign({ t: {}, cfg: {}, cts: 0 }, safe(lsGet(LS)));
   const pend = new Set(safe(lsGet(PEND)).k || []);
-  const ui = Object.assign({ open: false, sub: "today", closed: [] }, safe(lsGet(UI)));
+  const ui = Object.assign({ open: false, sub: "today", closed: [], up: false }, safe(lsGet(UI)));
   const saveUi = () => lsSet(UI, JSON.stringify(ui));
   const items = () => topics.map((tp) => ({ tp, st: DB.t[tp.id] && DB.t[tp.id].d0 ? DB.t[tp.id] : null }));
-  const cfg = () => P.cfgOf(DB.cfg);
+  const cfg = () => { const c = P.cfgOf(DB.cfg); P.setScale(c.mpp ? c.mpp / defaultMpp : 1); return c; };
   const blank = () => ({ d0: null, s: 0, last: null, due: null, ideal: null, w: null, ov: null, fin: false, l: [], ts: Date.now() });
   const put = (id, st) => { DB.t[id] = st; pend.add(id); };
   function commit() {
@@ -76,7 +81,7 @@
       Object.keys(rem || {}).forEach((k) => {
         const r = rem[k]; if (!r) return;
         if (k === "_cfg") {
-          if ((r.ts || 0) > DB.cts) { DB.cfg = {}; ["budget", "exam", "learnBy", "fullRev", "chapters"].forEach((f) => { if (r[f] != null) DB.cfg[f] = r[f]; }); DB.cts = r.ts; changed = true; }
+          if ((r.ts || 0) > DB.cts) { DB.cfg = {}; ["budget", "exam", "learnBy", "fullRev", "pages", "mpp"].forEach((f) => { if (r[f] != null) DB.cfg[f] = r[f]; }); DB.cts = r.ts; changed = true; }
         } else if (!DB.t[k] || (r.ts || 0) > (DB.t[k].ts || 0)) { DB.t[k] = r; changed = true; }
       });
       if (changed) lsSet(LS, JSON.stringify(DB));
@@ -167,31 +172,36 @@
     const per = {}; all.forEach(({ tp, st }) => { if (st && st.due && st.due > t) { const p = per[st.due] || (per[st.due] = { n: 0, m: 0 }); p.n++; p.m += P.mins(byTp(tp), st.s); } });
     const days = Object.keys(per).filter((d) => P.dn(d) <= P.dn(t) + 7).sort();
     if (days.length) {
-      h += '<details class="ad-card"><summary class="ad-h" style="cursor:pointer">Coming up · next 7 days</summary><table class="ad-up">' +
-        days.map((d) => "<tr><td>" + fmtD(d, true) + "</td><td>" + per[d].n + (per[d].n === 1 ? " topic" : " topics") + " · ~" + mm(per[d].m) + " min</td></tr>").join("") + "</table></details>";
+      h += '<div class="ad-card"><button class="ad-chh" style="padding:0" data-act="up" aria-expanded="' + !!ui.up + '"><span class="ad-chev">' + (ui.up ? "▾" : "▸") + '</span><b class="ad-h">Coming up · next 7 days</b></button>' +
+        (ui.up ? '<table class="ad-up">' + days.map((d) => "<tr><td>" + fmtD(d, true) + "</td><td>" + per[d].n + (per[d].n === 1 ? " topic" : " topics") + " · ~" + mm(per[d].m) + " min</td></tr>").join("") + "</table>" : "") + "</div>";
     }
     return h;
   }
   const byTp = (tp) => byId[tp.id] || tp;
 
+  function chapterRows(ch, t) {
+    return ch.topics.map((tp) => {
+      const st = DB.t[tp.id] && DB.t[tp.id].d0 ? DB.t[tp.id] : null, n = st ? st.l.length : 0;
+      let status = "";
+      if (st) status = "<span>Learned " + fmtD(st.d0) + " · " + n + (n === 1 ? " revision" : " revisions") + " done · " + (st.due ? "next " + (st.due <= t ? "due today" : fmtD(st.due)) : "schedule finished") + '</span> <button class="ad-link" data-act="date" data-id="' + esc(tp.id) + '">change date</button>';
+      return '<div class="ad-row' + (st ? " done" : "") + '"><input type="checkbox" aria-label="Mark done" data-chk="' + esc(tp.id) + '"' + (st ? " checked" : "") + '><div><div class="ad-t">' + esc(tp.t) + '</div><div class="ad-m"><span>pg ' + esc(tp.pg) + "</span>" + tagsOf(tp) + "<span>~" + mm(P.mins(tp, 0)) + " min</span>" + status + "</div></div></div>";
+    }).join("");
+  }
   function renderIndex(t) {
-    if (!topics.length) return '<div class="ad-empty">No topics indexed yet.</div>';
-    return A.chapters.map((ch) => {
+    const rows = syl.length ? syl : A.chapters.map((ch) => ({ id: String(ch.n), name: ch.name, from: 0, to: 0 }));
+    if (!rows.length) return '<div class="ad-empty">No topics indexed yet.</div>';
+    return '<div class="ad-note" style="margin:0 2px 10px">Tap a chapter to open it, then tick topics as you finish them. Greyed chapters get a topic list once their notes are indexed.</div>' + rows.map((s) => {
+      const ch = A.chapters.find((c) => String(c.n) === s.id), label = "Ch " + esc(s.id) + " · " + esc(ch ? ch.name : s.name);
+      if (!ch) return '<div class="ad-ch off"><div class="ad-off"><b>' + label + "</b><span>pp " + s.from + "–" + s.to + " · " + pagesOf(s) + " pages · not indexed yet</span></div></div>";
       const done = ch.topics.filter((x) => DB.t[x.id] && DB.t[x.id].d0).length, closed = ui.closed.includes(ch.id);
-      return '<details class="ad-ch" data-ch="' + esc(ch.id) + '"' + (closed ? "" : " open") + "><summary><b>Ch " + ch.n + " · " + esc(ch.name) + "</b><span>" + done + " / " + ch.topics.length + " learned</span></summary>" +
-        ch.topics.map((tp) => {
-          const st = DB.t[tp.id] && DB.t[tp.id].d0 ? DB.t[tp.id] : null, n = st ? st.l.length : 0;
-          let status = "";
-          if (st) status = "<span>Learned " + fmtD(st.d0) + " · " + n + (n === 1 ? " revision" : " revisions") + " done · " + (st.due ? "next " + (st.due <= t ? "due today" : fmtD(st.due)) : "schedule finished") + '</span> <button class="ad-link" data-act="date" data-id="' + esc(tp.id) + '">change date</button>';
-          return '<div class="ad-row' + (st ? " done" : "") + '"><input type="checkbox" aria-label="Mark done" data-chk="' + esc(tp.id) + '"' + (st ? " checked" : "") + '><div><div class="ad-t">' + esc(tp.t) + '</div><div class="ad-m"><span>pg ' + esc(tp.pg) + "</span>" + tagsOf(tp) + "<span>~" + mm(P.mins(tp, 0)) + " min</span>" + status + "</div></div></div>";
-        }).join("") + "</details>";
+      return '<div class="ad-ch"><button class="ad-chh" data-act="ch" data-id="' + esc(ch.id) + '" aria-expanded="' + !closed + '"><span class="ad-chev">' + (closed ? "▸" : "▾") + "</span><b>" + label + '</b><span class="ad-sum">' + done + " / " + ch.topics.length + " learned</span></button>" + (closed ? "" : chapterRows(ch, t)) + "</div>";
     }).join("");
   }
 
   function renderForecast(c, t) {
     if (!topics.length) return '<div class="ad-empty">Index a chapter first.</div>';
     const meta = {
-      chapters: A.chapters.length, avgTopics: topics.length / Math.max(1, A.chapters.length),
+      pagesIndexed, tpp: topics.length / pagesIndexed,
       avgMin: topics.reduce((a, x) => a + x.min, 0) / topics.length, starFrac: topics.filter((x) => x.star).length / topics.length,
     };
     const f = P.forecast(items(), meta, c, t);
@@ -213,18 +223,24 @@
       weeks.map((w) => '<i class="' + (w.avg <= c.budget ? "" : w.avg <= c.budget * 1.25 ? "more" : "high") + '" style="height:' + Math.max(2, (w.avg / yMax) * 100) + '%" title="' + fmtD(w.date) + ": " + mm(w.avg) + ' min/day"></i>').join("") +
       '<div class="ad-line" style="bottom:' + (c.budget / yMax) * 100 + '%"><span>' + c.budget + " min</span></div></div>" +
       '<div class="ad-axis">' + weeks.map((w, i) => "<span>" + (i % 4 === 0 ? fmtD(w.date) : "") + "</span>").join("") + "</div>" +
-      '<div class="ad-note" style="margin-top:10px">' + f.N + " topics still to learn (" + (f.nVirtual ? f.N - f.nVirtual + " indexed + ~" + f.nVirtual + " estimated from the other " + Math.max(0, c.chapters - meta.chapters) + " chapters, each assumed as big as the indexed ones" : "all indexed") + "), learned evenly until " + fmtD(c.learnBy) +
-      ". Spaced revision runs until " + fmtD(P.ds(c.lim)) + "; after that you do full revision. This is an estimate and sharpens as you index more chapters.</div></div>";
+      '<div class="ad-note" style="margin-top:10px">' + f.N + " topics still to learn (" + (f.nVirtual ? (f.N - f.nVirtual) + " indexed + ~" + f.nVirtual + " estimated for the other ~" + Math.max(0, Math.round(c.pages - pagesIndexed)) + " pages, using the indexed chapters as the yardstick" : "all indexed") + "). To finish the first read by " + fmtD(c.learnBy) + " you need about <b>" + pagesPerDay(c, t) + " pages a day</b>. " +
+      "Spaced revision runs until " + fmtD(P.ds(c.lim)) + "; after that you do full revision. This is an estimate and sharpens as you index more chapters.</div></div>";
     // settings
     h += '<div class="ad-card"><div class="ad-h">Settings</div><div class="ad-form">' +
       '<label>Revision minutes per day<input type="number" min="10" step="5" data-cfg="budget" value="' + c.budget + '"></label>' +
-      '<label>Chapters in Audit (estimate)<input type="number" min="1" max="60" data-cfg="chapters" value="' + c.chapters + '"></label>' +
+      '<label>Total pages incl. amendments<input type="number" min="50" max="3000" data-cfg="pages" value="' + c.pages + '"></label>' +
       '<label>Finish first read by<input type="date" data-cfg="learnBy" value="' + esc(c.learnBy) + '"></label>' +
       '<label>Exam date<input type="date" data-cfg="exam" value="' + esc(c.exam) + '"></label>' +
-      '<label>Full-revision days before exam<input type="number" min="0" max="60" data-cfg="fullRev" value="' + c.fullRev + '"></label></div>' +
-      '<div class="ad-note" style="margin-top:8px">The exam date is a placeholder until you set the real Audit paper date.</div>' +
+      '<label>Full-revision days before exam<input type="number" min="0" max="60" data-cfg="fullRev" value="' + c.fullRev + '"></label>' +
+      '<label>Minutes to re-read one page<input type="number" min="0.5" max="30" step="0.5" data-cfg="mpp" value="' + (c.mpp == null ? defaultMpp.toFixed(1) : c.mpp) + '"></label></div>' +
+      '<div class="ad-note" style="margin-top:8px">The exam date is a placeholder until you set the real Audit paper date. ' + defaultMpp.toFixed(1) + ' min/page is my starting estimate: time a real revision and set your own, and the forecast follows.</div>' +
       '<div class="ad-btns"><button class="ghost" data-act="respread">Re-balance upcoming days</button><button class="ghost" data-act="export">Export backup</button><button class="ghost" data-act="import">Import backup</button><input type="file" id="adImport" accept="application/json" hidden></div></div>';
     return h;
+  }
+
+  function pagesPerDay(c, t) {
+    const learnedPages = items().filter((x) => x.st).length / (topics.length / pagesIndexed || 1);
+    return Math.max(0, (c.pages - learnedPages) / Math.max(1, P.dn(c.learnBy) - P.dn(t))).toFixed(1);
   }
 
   function render() {
@@ -245,6 +261,8 @@
     if (a === "sub") { ui.sub = b.dataset.v; saveUi(); render(); }
     else if (a === "grade") grade(b.dataset.id, b.dataset.g);
     else if (a === "date") editDate(b.dataset.id);
+    else if (a === "ch") { const i = ui.closed.indexOf(b.dataset.id); if (i >= 0) ui.closed.splice(i, 1); else ui.closed.push(b.dataset.id); saveUi(); render(); }
+    else if (a === "up") { ui.up = !ui.up; saveUi(); render(); }
     else if (a === "respread") respread();
     else if (a === "export") {
       const el = document.createElement("a");
@@ -266,13 +284,6 @@
       commit(); render(); updateBadge(); toast(n + " topics imported");
     }
   });
-  V.addEventListener("toggle", (e) => {
-    const d = e.target; if (!d.dataset || !d.dataset.ch) return;
-    const i = ui.closed.indexOf(d.dataset.ch);
-    if (d.open && i >= 0) ui.closed.splice(i, 1); else if (!d.open && i < 0) ui.closed.push(d.dataset.ch);
-    saveUi();
-  }, true);
-
   // ---------- tab wiring (the Test / Browse code in app.js is left untouched)
   function show() {
     ["testView", "browseView"].forEach((id) => $(id).classList.add("hidden"));
