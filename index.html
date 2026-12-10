@@ -6,6 +6,7 @@
 <title>Recall</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="session.css">
+<link rel="stylesheet" href="audit/audit.css">
 </head>
 <body>
 <header>
@@ -17,6 +18,7 @@
 <nav class="tabs">
   <button id="tabTest" class="on">Test</button>
   <button id="tabBrowse">Browse list</button>
+  <button id="tabAudit">Audit<span id="auditBadge" class="badge hidden"></span></button>
 </nav>
 
 <!-- ================= TEST ================= -->
@@ -103,6 +105,9 @@
   </div>
 </section>
 
+<!-- ================= AUDIT ================= -->
+<section id="auditView" class="hidden"></section>
+
 <dialog id="edDlg">
   <div class="edbox">
     <h3 id="edTitle">Edit</h3>
@@ -131,5 +136,9 @@
 <script src="decks/sa.js"></script>
 <script src="decks/indas.js"></script>
 <script src="app.js"></script>
+<!-- Audit: one data file per chapter (audit/chN.js), then the planner and the tab itself -->
+<script src="audit/ch1.js"></script>
+<script src="audit/planner.js"></script>
+<script src="audit/audit.js"></script>
 </body>
 </html>
