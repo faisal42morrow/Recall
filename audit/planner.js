@@ -14,16 +14,19 @@
   const TAIL = { n: 35, s: 28 };            // after the list is used up, keep revisiting at this gap
   const MULT = [1, 0.8, 0.65, 0.5];         // later revisions are quicker than the first one
   const STAR_EXTRA = 1.25;                  // starred topics get a bit more time
-  const DEFAULTS = { budget: 60, exam: "2027-05-01", learnBy: "2027-02-28", fullRev: 21, chapters: 14 };
+  // pages = whole book incl. room for amendments (362 pages + ~10%); mpp = minutes to re-read one page (null = use the per-topic estimates)
+  const DEFAULTS = { budget: 60, exam: "2027-05-01", learnBy: "2027-02-28", fullRev: 21, pages: 400, mpp: null };
+  let SCALE = 1;  // global speed factor applied to every topic's minutes (set from the "minutes per page" setting)
+  const setScale = (x) => { SCALE = x > 0 ? x : 1; };
 
   const baseGap = (star, s) => { const a = star ? GAPS.s : GAPS.n; return s < a.length ? a[s] : star ? TAIL.s : TAIL.n; };
   const tol = (gap) => (gap <= 7 ? 1 : gap <= 16 ? 2 : 3); // +/- days a revision may float to balance the load
-  const mins = (tp, s) => Math.max(1, Math.round(tp.min * (tp.star ? STAR_EXTRA : 1) * MULT[Math.min(s, MULT.length - 1)] * 2) / 2);
+  const mins = (tp, s) => Math.max(0.5, Math.round(tp.min * SCALE * (tp.star ? STAR_EXTRA : 1) * MULT[Math.min(s, MULT.length - 1)] * 2) / 2);
 
   function cfgOf(raw) {
     const c = Object.assign({}, DEFAULTS);
     Object.keys(raw || {}).forEach((k) => { if (raw[k] != null && raw[k] !== "" && k in DEFAULTS) c[k] = raw[k]; });
-    c.budget = +c.budget; c.fullRev = +c.fullRev; c.chapters = +c.chapters;
+    c.budget = +c.budget; c.fullRev = +c.fullRev; c.pages = +c.pages; c.mpp = c.mpp == null ? null : +c.mpp;
     c.lim = dn(c.exam) - c.fullRev; // last day of spaced revision; after it you do full revision
     return c;
   }
@@ -89,7 +92,7 @@
     return n;
   }
 
-  // topics whose date has passed are NOT piled onto today: they are spread over today..today+2
+  // topics whose date has passed are NOT piled onto today: a big backlog is spread over the next few days
   function settle(items, cfg, today) {
     const t = dn(today), out = {}, load = {}, over = [];
     items.forEach(({ tp, st }) => {
@@ -98,16 +101,19 @@
       if (d < t) over.push({ tp, st }); else load[d] = (load[d] || 0) + mins(tp, st.s);
     });
     over.sort((a, b) => (b.tp.star ? 1 : 0) - (a.tp.star ? 1 : 0) || dn(a.st.due) - dn(b.st.due));
+    // a small slip stays within today..today+2; a big backlog is spread over up to 6 days so no day becomes a wall
+    const overMin = over.reduce((a, x) => a + mins(x.tp, x.st.s), 0);
+    const W = Math.min(6, Math.max(2, Math.ceil(overMin / Math.max(1, cfg.budget))));
     over.forEach(({ tp, st }) => {
       // Fill today up to your daily minutes first (a topic that is 1-2 days late just stays on today's list).
-      // Only the excess is spread over the next 2 days, on the earliest day that is not much heavier than the lightest.
+      // Only the excess is spread, on the earliest day that is not much heavier than the lightest.
       const m = mins(tp, st.s);
       let min = Infinity, best = -1;
-      for (let d = t; d <= t + 2; d++) min = Math.min(min, load[d] || 0);
-      for (let d = t; d <= t + 2 && best < 0; d++) if ((load[d] || 0) + m <= cfg.budget || (load[d] || 0) <= min + 8) best = d;
+      for (let d = t; d <= t + W; d++) min = Math.min(min, load[d] || 0);
+      for (let d = t; d <= t + W && best < 0; d++) if ((load[d] || 0) + m <= cfg.budget || (load[d] || 0) <= min + 8) best = d;
       if (best < 0) best = t;
       load[best] = (load[best] || 0) + m;
-      out[tp.id] = Object.assign({}, st, { due: ds(best), ideal: ds(best), w: [ds(t), ds(t + 2)], ov: st.ov || st.due, ts: Date.now() });
+      out[tp.id] = Object.assign({}, st, { due: ds(best), ideal: ds(best), w: [ds(t), ds(t + W)], ov: st.ov || st.due, ts: Date.now() });
     });
     return out;
   }
@@ -142,7 +148,8 @@
   function forecast(items, meta, cfg, today) {
     const t = dn(today), lim = cfg.lim, load = loadFrom(items, null);
     const pending = items.filter((x) => !(x.st && x.st.d0)).map((x) => x.tp);
-    const nVirtual = Math.max(0, Math.round((cfg.chapters - meta.chapters) * meta.avgTopics));
+    // chapters not indexed yet: topics are estimated from their page count, using the indexed chapters as the yardstick
+    const nVirtual = Math.max(0, Math.round((cfg.pages - meta.pagesIndexed) * meta.tpp));
     const virt = [];
     for (let i = 0; i < nVirtual; i++) virt.push({ min: meta.avgMin, star: Math.floor((i + 1) * meta.starFrac) > Math.floor(i * meta.starFrac) });
     const all = pending.concat(virt), N = all.length, span = Math.max(1, dn(cfg.learnBy) - t);
@@ -175,6 +182,6 @@
     };
   }
 
-  const API = { dn, ds, mins, baseGap, cfgOf, loadFrom, learn, review, settle, respread, forecast, DEFAULTS };
+  const API = { dn, ds, mins, setScale, baseGap, cfgOf, loadFrom, learn, review, settle, respread, forecast, DEFAULTS };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.AuditPlanner = API;
 })(typeof window !== "undefined" ? window : globalThis);

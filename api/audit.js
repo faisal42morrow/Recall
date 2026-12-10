@@ -22,7 +22,7 @@ function clean(k, n) {
   if (k === "_cfg") {
     return {
       ts: n.ts, budget: num(n.budget, 5, 600), exam: isDate(n.exam) ? n.exam : null,
-      learnBy: isDate(n.learnBy) ? n.learnBy : null, fullRev: num(n.fullRev, 0, 90), chapters: num(n.chapters, 1, 60),
+      learnBy: isDate(n.learnBy) ? n.learnBy : null, fullRev: num(n.fullRev, 0, 90), pages: num(n.pages, 20, 3000), mpp: num(n.mpp, 0.5, 60),
     };
   }
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(k)) return null;
