@@ -1,7 +1,8 @@
 /* Audit tab. Uses the site's own colour variables (style.css), so light/dark both work. */
 .badge{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:99px;background:var(--ink);color:#fff;font-size:11px;line-height:18px;font-weight:700;vertical-align:middle}
-body.audit-open footer{display:none}
-#auditView{width:100%;max-width:720px;margin:0 auto;padding-bottom:48px}
+body.hub-open footer{display:none}
+.hub{width:100%;max-width:720px;margin:0 auto;padding-bottom:48px}
+.subj-switch{margin-bottom:14px}
 .ad-sub{display:flex;gap:6px;margin:0 0 12px}
 .ad-sub button{flex:1;padding:8px 6px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--mute);font-weight:600;font-size:13px}
 .ad-sub button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
@@ -59,5 +60,5 @@ body.audit-open footer{display:none}
 .ad-form input{width:100%}
 .ad-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .ad-sync{text-align:center;font-size:12px;color:var(--mute);margin-top:6px}
-#adToast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;display:flex;gap:12px;align-items:center;max-width:92vw}
-#adToast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;padding:0}
+#adToast,#afToast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;display:flex;gap:12px;align-items:center;max-width:92vw}
+#adToast button,#afToast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;padding:0}
