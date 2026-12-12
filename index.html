@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="session.css">
 <link rel="stylesheet" href="audit/audit.css">
+<link rel="stylesheet" href="afm/afm.css">
 </head>
 <body>
 <header>
@@ -16,9 +17,10 @@
 </header>
 
 <nav class="tabs">
+  <button id="tabToday">Today<span id="auditBadge" class="badge hidden"></span></button>
   <button id="tabTest" class="on">Test</button>
   <button id="tabBrowse">Browse list</button>
-  <button id="tabAudit">Audit<span id="auditBadge" class="badge hidden"></span></button>
+  <button id="tabSubjects">Subjects</button>
 </nav>
 
 <!-- ================= TEST ================= -->
@@ -105,8 +107,18 @@
   </div>
 </section>
 
-<!-- ================= AUDIT ================= -->
-<section id="auditView" class="hidden"></section>
+<!-- ================= TODAY (AFM target + Audit revisions) ================= -->
+<section id="todayView" class="hidden hub">
+  <div id="todayAfm"></div>
+  <div id="todayAudit"></div>
+</section>
+
+<!-- ================= SUBJECTS (Audit, AFM) ================= -->
+<section id="subjectsView" class="hidden hub">
+  <div class="ad-sub subj-switch"><button data-subj-go="audit">Audit</button><button data-subj-go="afm">AFM</button></div>
+  <div id="auditView"></div>
+  <div id="afmView" class="hidden"></div>
+</section>
 
 <dialog id="edDlg">
   <div class="edbox">
@@ -141,5 +153,10 @@
 <script src="audit/ch1.js"></script>
 <script src="audit/planner.js"></script>
 <script src="audit/audit.js"></script>
+<!-- AFM: lecture list, planner, UI; then the Today / Subjects navigation -->
+<script src="afm/afm.js"></script>
+<script src="afm/plan.js"></script>
+<script src="afm/afm-ui.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>
