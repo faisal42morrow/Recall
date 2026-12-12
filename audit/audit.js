@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const P = window.AuditPlanner, V = document.getElementById("auditView");
-  if (!P || !V || !document.getElementById("tabAudit")) return;
+  if (!P || !V || !document.getElementById("todayAudit")) return;
   const A = window.AUDIT || { chapters: [] };
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
@@ -29,7 +29,9 @@
   const defaultMpp = pagesIndexed ? topics.reduce((a, x) => a + x.min, 0) / pagesIndexed : 5; // my estimate, minutes per page
   const DB = Object.assign({ t: {}, cfg: {}, cts: 0 }, safe(lsGet(LS)));
   const pend = new Set(safe(lsGet(PEND)).k || []);
-  const ui = Object.assign({ open: false, sub: "today", closed: [], up: false }, safe(lsGet(UI)));
+  const ui = Object.assign({ sub: "index", closed: [] }, safe(lsGet(UI)));
+  if (ui.sub !== "forecast") ui.sub = "index";
+  const isShown = (el) => !!el && !el.closest(".hidden");
   const saveUi = () => lsSet(UI, JSON.stringify(ui));
   const items = () => topics.map((tp) => ({ tp, st: DB.t[tp.id] && DB.t[tp.id].d0 ? DB.t[tp.id] : null }));
   const cfg = () => { const c = P.cfgOf(DB.cfg); P.setScale(c.mpp ? c.mpp / defaultMpp : 1); return c; };
@@ -147,9 +149,9 @@
   function renderToday(c, t) {
     const due = dueList(t), all = items(), learned = all.filter((x) => x.st).length;
     const m = due.reduce((a, x) => a + P.mins(byTp(x.tp), x.st.s), 0);
-    let h = '<div class="ad-card"><div class="ad-h">Today · ' + fmtD(t, true) + "</div>";
+    let h = '<div class="ad-card"><div class="ad-h">Audit · revision due today</div>';
     if (!learned) {
-      h += '<div class="ad-big">Nothing to revise yet</div><div class="ad-note">Tick a topic in the <b>Index</b> tab when you finish it. Its revisions will show up here on the right days.</div></div>';
+      h += '<div class="ad-big">Nothing to revise yet</div><div class="ad-note">Tick a topic in <b>Subjects › Audit › Index</b> when you finish it. Its revisions will show up here on the right days.</div></div>';
       return h;
     }
     const cls = m <= c.budget ? "good" : m <= c.budget * 1.25 ? "more" : "high";
@@ -168,13 +170,6 @@
         '<span>~' + mm(P.mins(T, st.s)) + " min · revision " + (st.s + 1) + "</span>" + (st.ov ? '<span class="ad-tag slip">slipped from ' + fmtD(st.ov) + "</span>" : "") + "</div>" +
         '<div class="ad-g"><button class="easy" data-act="grade" data-g="easy" data-id="' + esc(tp.id) + '">Easy</button><button class="ok" data-act="grade" data-g="ok" data-id="' + esc(tp.id) + '">Okay</button><button class="hard" data-act="grade" data-g="hard" data-id="' + esc(tp.id) + '">Hard</button></div></div>';
     });
-    // next 7 days
-    const per = {}; all.forEach(({ tp, st }) => { if (st && st.due && st.due > t) { const p = per[st.due] || (per[st.due] = { n: 0, m: 0 }); p.n++; p.m += P.mins(byTp(tp), st.s); } });
-    const days = Object.keys(per).filter((d) => P.dn(d) <= P.dn(t) + 7).sort();
-    if (days.length) {
-      h += '<div class="ad-card"><button class="ad-chh" style="padding:0" data-act="up" aria-expanded="' + !!ui.up + '"><span class="ad-chev">' + (ui.up ? "▾" : "▸") + '</span><b class="ad-h">Coming up · next 7 days</b></button>' +
-        (ui.up ? '<table class="ad-up">' + days.map((d) => "<tr><td>" + fmtD(d, true) + "</td><td>" + per[d].n + (per[d].n === 1 ? " topic" : " topics") + " · ~" + mm(per[d].m) + " min</td></tr>").join("") + "</table>" : "") + "</div>";
-    }
     return h;
   }
   const byTp = (tp) => byId[tp.id] || tp;
@@ -244,32 +239,34 @@
   }
 
   function render() {
-    if (V.classList.contains("hidden")) return;
-    const c = cfg(), t = today(), tabs = [["today", "Today"], ["index", "Index"], ["forecast", "Forecast"]];
-    V.innerHTML = '<div class="ad-sub">' + tabs.map((x) => '<button data-act="sub" data-v="' + x[0] + '" class="' + (ui.sub === x[0] ? "on" : "") + '">' + x[1] + "</button>").join("") + "</div>" +
-      (ui.sub === "index" ? renderIndex(t) : ui.sub === "forecast" ? renderForecast(c, t) : renderToday(c, t)) + '<div class="ad-sync">' + esc(syncLine()) + "</div>";
+    const c = cfg(), t = today(), tabs = [["index", "Index"], ["forecast", "Forecast"]];
+    if (isShown(V)) {
+      V.innerHTML = '<div class="ad-sub">' + tabs.map((x) => '<button data-act="sub" data-v="' + x[0] + '" class="' + (ui.sub === x[0] ? "on" : "") + '">' + x[1] + "</button>").join("") + "</div>" +
+        (ui.sub === "forecast" ? renderForecast(c, t) : renderIndex(t)) + '<div class="ad-sync">' + esc(syncLine()) + "</div>";
+    }
+    const T = $("todayAudit");
+    if (isShown(T)) T.innerHTML = renderToday(c, t);
   }
-  function updateBadge() {
-    const n = items().filter((x) => x.st && x.st.due && x.st.due <= today()).length, b = $("auditBadge");
-    if (!b) return; b.textContent = n; b.classList.toggle("hidden", !n);
-  }
+  function updateBadge() { if (window.Hub) window.Hub.badge(); }
+  const dueCount = () => items().filter((x) => x.st && x.st.due && x.st.due <= today()).length;
 
   // ---------- events
-  V.addEventListener("click", (e) => {
+  function onClick(e) {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const a = b.dataset.act;
     if (a === "sub") { ui.sub = b.dataset.v; saveUi(); render(); }
     else if (a === "grade") grade(b.dataset.id, b.dataset.g);
     else if (a === "date") editDate(b.dataset.id);
     else if (a === "ch") { const i = ui.closed.indexOf(b.dataset.id); if (i >= 0) ui.closed.splice(i, 1); else ui.closed.push(b.dataset.id); saveUi(); render(); }
-    else if (a === "up") { ui.up = !ui.up; saveUi(); render(); }
     else if (a === "respread") respread();
     else if (a === "export") {
       const el = document.createElement("a");
       el.href = URL.createObjectURL(new Blob([JSON.stringify(DB)], { type: "application/json" }));
       el.download = "audit-progress-" + today() + ".json"; el.click();
     } else if (a === "import") $("adImport").click();
-  });
+  }
+  V.addEventListener("click", onClick);
+  $("todayAudit").addEventListener("click", onClick);
   V.addEventListener("change", async (e) => {
     const t = e.target;
     if (t.dataset.chk) toggle(t.dataset.chk, t.checked);
@@ -284,25 +281,8 @@
       commit(); render(); updateBadge(); toast(n + " topics imported");
     }
   });
-  // ---------- tab wiring (the Test / Browse code in app.js is left untouched)
-  function show() {
-    ["testView", "browseView"].forEach((id) => $(id).classList.add("hidden"));
-    V.classList.remove("hidden");
-    $("tabTest").classList.remove("on"); $("tabBrowse").classList.remove("on"); $("tabAudit").classList.add("on");
-    document.body.classList.add("audit-open");
-    ui.open = true; saveUi(); settleNow(); render(); updateBadge(); syncAll();
-  }
-  function hide() {
-    V.classList.add("hidden"); $("tabAudit").classList.remove("on"); document.body.classList.remove("audit-open");
-    ui.open = false; saveUi();
-  }
-  $("tabAudit").onclick = show;
-  $("tabTest").addEventListener("click", hide);
-  $("tabBrowse").addEventListener("click", hide);
-  // while Audit is open, the flashcard keyboard shortcuts (1/2/3/space/N) must not act on a hidden session
-  document.addEventListener("keydown", (e) => {
-    if (!V.classList.contains("hidden") && !["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) e.stopImmediatePropagation();
-  }, true);
+  // ---------- wiring (tabs and the Today/Subjects views live in nav.js; the Test / Browse code in app.js is left untouched)
+  window.AuditUI = { show() { settleNow(); render(); updateBadge(); syncAll(); }, render, dueCount };
   // setting up sync on the main button also starts syncing Audit
   $("syncBtn").addEventListener("click", () => setTimeout(() => {
     if (!hasKey()) return;
@@ -315,5 +295,5 @@
 
   // ---------- boot
   settleNow(); updateBadge();
-  if (ui.open) show(); else syncAll();
+  syncAll();
 })();
