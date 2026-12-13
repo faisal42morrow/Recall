@@ -27,7 +27,7 @@ function clean(k, n) {
   }
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(k)) return null;
   const l = Array.isArray(n.l)
-    ? n.l.filter((x) => Array.isArray(x) && isDate(x[0]) && GRADES.includes(x[1])).slice(-40).map((x) => [x[0], x[1]])
+    ? n.l.filter((x) => Array.isArray(x) && isDate(x[0]) && GRADES.includes(x[1])).slice(-40).map((x) => (typeof x[2] === "number" && x[2] >= 0 && x[2] <= 36000 ? [x[0], x[1], Math.round(x[2])] : [x[0], x[1]]))
     : [];
   const w = Array.isArray(n.w) && n.w.length === 2 && isDate(n.w[0]) && isDate(n.w[1]) ? [n.w[0], n.w[1]] : null;
   return {

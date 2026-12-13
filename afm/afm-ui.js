@@ -24,11 +24,18 @@
   const pend = new Set(safe(lsGet(PEND)).k || []);
   const ui = Object.assign({ sub: "lec", open: null }, safe(lsGet(UI)));
   const saveUi = () => lsSet(UI, JSON.stringify(ui));
-  const cap = () => (DB.cfg.cap > 0 ? DB.cfg.cap : 6);
   const doneMap = () => { const m = {}; Object.keys(DB.t).forEach((id) => { if (byId[id] && DB.t[id].d) m[id] = DB.t[id].d; }); return m; };
-  const getPlan = () => P.plan(lecs, doneMap(), today(), A.deadline, cap() * 60);
+  const getPlan = () => P.plan(lecs, doneMap(), today(), A.deadline);
+  // is the real pace of the last days enough for the target? the site decides, there is no fixed hours setting
+  function paceOf(p) {
+    if (!p.left.length) return { st: "done" };
+    const pc = P.pace(lecs, DB.t, today());
+    if (!pc) return { st: "new" };
+    const r = pc.avg / p.target;
+    return { st: r >= 0.95 ? "good" : r >= 0.75 ? "tight" : "over", avg: pc.avg, days: pc.days, fin: pc.avg > 0 ? P.ds(P.dn(today()) + Math.ceil(p.remaining / pc.avg) - 1) : null };
+  }
   const title = (l) => (l.ch.n === 15 ? l.l : "Lec " + l.l);
-  const put = (id, d) => { DB.t[id] = { d, ts: Date.now() }; pend.add(id); };
+  const put = (id, d, b) => { DB.t[id] = b ? { d, b: 1, ts: Date.now() } : { d, ts: Date.now() }; pend.add(id); };
   function commit() { lsSet(LS, JSON.stringify(DB)); lsSet(PEND, JSON.stringify({ k: [...pend] })); flush(); }
 
   // ---------- sync
@@ -84,10 +91,10 @@
     toastEl.innerHTML = esc(msg) + (undo ? ' <button data-act="undo">Undo</button>' : "");
     toastEl.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.add("hidden"), 6000);
   }
-  function setMany(map, msg) { // map: id -> date|null ; one undo restores all
-    const prev = {}; Object.keys(map).forEach((id) => { prev[id] = DB.t[id] ? DB.t[id].d : null; put(id, map[id]); });
+  function setMany(map, msg, backfill) { // map: id -> date|null ; one undo restores all
+    const prev = {}; Object.keys(map).forEach((id) => { prev[id] = DB.t[id] ? { d: DB.t[id].d, b: DB.t[id].b } : { d: null }; put(id, map[id], backfill); });
     commit(); render();
-    toast(msg, () => { Object.keys(prev).forEach((id) => put(id, prev[id])); commit(); render(); });
+    toast(msg, () => { Object.keys(prev).forEach((id) => put(id, prev[id].d, prev[id].b)); commit(); render(); });
   }
   function toggle(id, checked) {
     const l = byId[id]; if (!l) return;
@@ -103,7 +110,7 @@
     const v = prompt("Day you watched this (YYYY-MM-DD):", st.d); if (v === null) return;
     const d = v.trim();
     if (!isDate(d) || d > today()) { alert("Use today's or an earlier date, like " + today() + "."); return; }
-    setMany({ [id]: d }, "Date changed");
+    setMany({ [id]: d }, "Date changed", st.b);
   }
   function catchUp(id) {
     const l = byId[id]; if (!l) return;
@@ -112,7 +119,7 @@
     const n = Object.keys(map).length;
     if (!n) { toast("Nothing to mark: all of those are already ticked"); return; }
     if (!confirm("Mark " + n + " lectures up to " + title(l) + " (Ch " + l.ch.n + ") as finished before today?")) return;
-    setMany(map, n + " lectures marked as finished earlier");
+    setMany(map, n + " lectures marked as finished earlier", true);
   }
 
   // ---------- pieces
@@ -129,17 +136,24 @@
       '<div class="af-main"><div class="af-t">' + esc(title(l)) + (o.ctx ? '<span class="af-ctx"> · Ch ' + ch.n + " " + esc(ch.name) + "</span>" : "") + '</div><div class="ad-m">' + meta + "</div></div></div>";
   }
 
+  const PACE = { good: ["good", "On pace"], tight: ["tight", "Slightly behind"], over: ["high", "Behind pace"] };
+  function paceLine(pc, p) {
+    if (pc.st === "new") return '<div class="ad-note" style="margin-top:8px">Pace check starts after your first full day of lectures.</div>';
+    if (!PACE[pc.st]) return "";
+    return '<div style="margin-top:8px"><span class="ad-pill ' + PACE[pc.st][0] + '">' + PACE[pc.st][1] + '</span> <span class="ad-note">last ' + pc.days + (pc.days === 1 ? " day" : " days") + ": <b>" + dur(pc.avg) + "</b>/day, need <b>" + dur(p.target) + "</b>/day</span></div>" +
+      (pc.st === "over" ? '<div class="ad-note" style="margin-top:6px">At this speed the batch will not be done in time. Add time to AFM now: every skipped hour is added to the days after.</div>' : "");
+  }
+
   // ---------- Today tab
   function renderToday() {
     const p = getPlan(), t = today();
     let h = '<div class="ad-card af-card"><div class="ad-h">AFM · today</div>';
-    if (p.status === "done") return h + '<div class="ad-big">All AFM lectures watched 🎉</div><div class="ad-note">Time to revise and practise.</div></div>';
-    const cls = { good: "good", tight: "tight", over: "high" }[p.status];
+    if (!p.left.length) return h + '<div class="ad-big">All AFM lectures watched 🎉</div><div class="ad-note">Time to revise and practise.</div></div>';
+    const pc = paceOf(p);
     h += '<div class="ad-big">Target ' + dur(p.target) + '</div>' + bar(p.target ? p.doneMin / p.target : 1, p.doneMin >= p.target ? "full" : "") +
       '<div class="ad-note" style="margin-top:8px">Done today <b>' + dur(p.doneMin) + "</b> · " + (p.need > 0 ? "<b>" + dur(p.need) + "</b> to go" : "<b>target met</b>") +
       " · " + p.toDeadline + " days to " + fmtD(A.deadline) + " · " + dur(p.remaining) + " left in all</div>";
-    if (p.status === "tight") h += '<div style="margin-top:8px"><span class="ad-pill tight">Just inside your ' + cap() + ' h/day</span></div>';
-    if (p.status === "over") h += '<div style="margin-top:8px"><span class="ad-pill high">Above your ' + cap() + ' h/day</span></div><div class="ad-note" style="margin-top:8px">The pace needs <b>' + dur(p.target) + "</b> a day. Free up time from other subjects now, since every skipped hour is added to the days after.</div>";
+    h += paceLine(pc, p);
     h += "</div>";
     if (p.doneToday.length || p.queue.length) {
       h += '<div class="af-list">' + p.doneToday.map((l) => lecRow(byId[l.id], { ctx: 1 })).join("") + p.queue.map((l) => lecRow(byId[l.id], { ctx: 1 })).join("") + "</div>";
@@ -166,20 +180,23 @@
     return h;
   }
   function renderPlan() {
-    const p = getPlan();
-    const st = { good: ["good", "On pace"], tight: ["tight", "Tight"], over: ["high", "Over your daily hours"], done: ["good", "All done"] }[p.status];
-    let h = '<div class="ad-card"><span class="ad-pill ' + st[0] + '">' + st[1] + '</span><div class="ad-big">Today\'s target ' + dur(p.target) + "</div>" +
-      '<div class="ad-note"><b>' + dur(p.remaining) + "</b> (" + p.left.length + " lectures) still to watch · <b>" + p.toDeadline + " days</b> to " + fmtD(A.deadline, true) + ". The target is recalculated every time you tick a lecture or a new day starts.</div>";
-    if (p.finishAtCap) h += '<div class="ad-note" style="margin-top:8px">Watching <b>' + cap() + " h every day</b> from today, you would finish on <b>" + fmtD(p.finishAtCap, true) + "</b>.</div>";
+    const p = getPlan(), pc = paceOf(p);
+    const st = pc.st === "done" ? ["good", "All done"] : pc.st === "new" ? ["good", "Just started"] : PACE[pc.st];
+    let h = '<div class="ad-card"><span class="ad-pill ' + st[0] + '">' + st[1] + '</span><div class="ad-big">You need ' + dur(p.target) + " a day</div>" +
+      '<div class="ad-note"><b>' + dur(p.remaining) + "</b> (" + p.left.length + " lectures) still to watch · <b>" + p.toDeadline + " days</b> to " + fmtD(A.deadline, true) + ". This is worked out by the site and recalculated every time you tick a lecture or a new day starts.</div>";
+    if (pc.avg != null) {
+      h += '<div class="ad-note" style="margin-top:8px">Your last ' + pc.days + (pc.days === 1 ? " day" : " days") + " averaged <b>" + dur(pc.avg) + "</b> a day.";
+      if (pc.fin) { const late = P.dn(pc.fin) - P.dn(A.deadline); h += " At that speed you finish on <b>" + fmtD(pc.fin, true) + "</b>" + (late > 0 ? " (<b>" + late + " days after</b> the final date)." : late === 0 ? " (the final date itself)." : " (" + -late + " days before the final date)."); }
+      h += "</div>";
+    }
     h += "</div>";
     // chapter-wise remaining
     h += '<div class="ad-card"><div class="ad-h">Left by chapter</div><table class="ad-up">' + chs.map((c) => {
       const left = c.lecs.filter((l) => !l.opt && !(DB.t[l.id] && DB.t[l.id].d)); return left.length ? "<tr><td>Ch " + c.n + " · " + esc(c.name) + "</td><td>" + left.length + " · " + dur(left.reduce((a, l) => a + l.min, 0)) + "</td></tr>" : "";
     }).join("") + "</table></div>";
-    h += '<div class="ad-card"><div class="ad-h">Settings</div><div class="ad-form">' +
-      '<label>Hours I can give AFM on a normal day<input type="number" min="1" max="16" step="0.5" data-cfg="cap" value="' + cap() + '"></label>' +
-      '<label>Already finished everything up to…<select data-catch><option value="">choose a lecture</option>' + lecs.filter((l) => !l.opt).map((l) => '<option value="' + esc(l.id) + '">Ch ' + l.ch.n + " · " + esc(title(l)) + "</option>").join("") + "</select></label></div>" +
-      '<div class="ad-note" style="margin-top:8px">The second box ticks every lecture up to the one you pick as watched before today, so they do not count toward today\'s target. Theory video lengths are not in your sheet, so 60 min each is assumed.</div></div>';
+    h += '<div class="ad-card"><div class="ad-h">Already watched some?</div><div class="ad-form" style="grid-template-columns:1fr">' +
+      '<label>Finished everything up to…<select data-catch><option value="">choose a lecture</option>' + lecs.filter((l) => !l.opt).map((l) => '<option value="' + esc(l.id) + '">Ch ' + l.ch.n + " · " + esc(title(l)) + "</option>").join("") + "</select></label></div>" +
+      '<div class="ad-note" style="margin-top:8px">Ticks every lecture up to the one you pick as watched before today, so they do not count toward today\'s target or your pace. Theory video lengths are not in your sheet, so 60 min each is assumed.</div></div>';
     return h + '<div class="ad-sync af-sync">' + esc(syncLine()) + "</div>";
   }
   function render() {
@@ -206,10 +223,7 @@
   function onChange(e) {
     const t = e.target;
     if (t.dataset.lec) toggle(t.dataset.lec, t.checked);
-    else if (t.dataset.cfg === "cap") {
-      const v = +t.value; if (!(v >= 1 && v <= 16)) { render(); return; }
-      DB.cfg = Object.assign({}, DB.cfg, { cap: v }); DB.cts = Date.now(); pend.add("_cfg"); commit(); render();
-    } else if (t.dataset.catch !== undefined && t.value) { const v = t.value; t.value = ""; catchUp(v); }
+    else if (t.dataset.catch !== undefined && t.value) { const v = t.value; t.value = ""; catchUp(v); }
   }
   [V, T].forEach((el) => { el.addEventListener("click", onClick); el.addEventListener("change", onChange); });
   $("syncBtn").addEventListener("click", () => setTimeout(() => {
