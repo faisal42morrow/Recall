@@ -9,6 +9,7 @@
   const own = ["todayView", "subjectsView"], theirs = ["testView", "browseView"];
   let subject = lsGet(KEY) === "afm" ? "afm" : "audit";
   let current = null;
+  let last = $("tabBrowse").classList.contains("on") ? "tabBrowse" : "tabTest"; // which Practice page was open (app.js has already restored it)
 
   function badge() {
     const n = (window.AuditUI ? window.AuditUI.dueCount() : 0) + (window.AfmUI ? window.AfmUI.queueCount() : 0), b = $("auditBadge");
@@ -22,8 +23,8 @@
   function open(name) {
     current = name;
     theirs.concat(own).forEach((id) => $(id).classList.add("hidden"));
-    $("tabTest").classList.remove("on"); $("tabBrowse").classList.remove("on");
-    $("tabToday").classList.toggle("on", name === "today"); $("tabSubjects").classList.toggle("on", name === "subjects");
+    $("tabTest").classList.remove("on"); $("tabBrowse").classList.remove("on"); $("practiceSwitch").classList.add("hidden");
+    $("tabToday").classList.toggle("on", name === "today"); $("tabSubjects").classList.toggle("on", name === "subjects"); $("tabPractice").classList.remove("on");
     $(name === "today" ? "todayView" : "subjectsView").classList.remove("hidden");
     document.body.classList.add("hub-open");
     paintSubject();
@@ -31,15 +32,18 @@
     if (window.AfmUI) window.AfmUI.show();
     badge();
   }
+  // Practice is open: hide Today / Subjects, show the Test | Browse list switch
   function leave() {
     current = null; own.forEach((id) => $(id).classList.add("hidden"));
-    $("tabToday").classList.remove("on"); $("tabSubjects").classList.remove("on");
+    $("tabToday").classList.remove("on"); $("tabSubjects").classList.remove("on"); $("tabPractice").classList.add("on");
+    $("practiceSwitch").classList.remove("hidden");
     document.body.classList.remove("hub-open");
   }
   $("tabToday").addEventListener("click", () => open("today"));
   $("tabSubjects").addEventListener("click", () => open("subjects"));
-  $("tabTest").addEventListener("click", leave);
-  $("tabBrowse").addEventListener("click", leave);
+  $("tabPractice").addEventListener("click", () => { $(last).click(); }); // app.js shows the page, leave() below tidies up
+  $("tabTest").addEventListener("click", () => { last = "tabTest"; leave(); });
+  $("tabBrowse").addEventListener("click", () => { last = "tabBrowse"; leave(); });
   document.querySelectorAll("[data-subj-go]").forEach((b) => b.addEventListener("click", () => {
     subject = b.dataset.subjGo; lsSet(KEY, subject); paintSubject();
     if (subject === "audit" && window.AuditUI) window.AuditUI.show(); else if (window.AfmUI) window.AfmUI.show();
