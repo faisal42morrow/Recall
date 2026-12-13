@@ -10,7 +10,7 @@
   const safe = (s) => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
-  const LS = "recall:audit:v1", PEND = "recall:audit:pend", UI = "recall:audit:ui2", SK = "recall:v3:synckey";
+  const LS = "recall:audit:v1", PEND = "recall:audit:pend", UI = "recall:audit:ui2", SK = "recall:v3:synckey", TM = "recall:audit:timers";
 
   const pad = (n) => String(n).padStart(2, "0");
   const today = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
@@ -95,6 +95,39 @@
     await pull(); settleNow(); await flush(); render(); updateBadge();
   }
 
+  // ---------- revision timer (per topic, this device). A topic's timer counts up against its recommended minutes.
+  // Opening the app later does not lose it: running timers keep their start time. The time you took is saved with the grade.
+  const timers = safe(lsGet(TM));
+  const saveTm = () => lsSet(TM, JSON.stringify(timers));
+  const tmMs = (id) => { const x = timers[id]; return x ? (x.acc || 0) + (x.st ? Date.now() - x.st : 0) : 0; };
+  const clock = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + pad(s % 60); };
+  const RING = 2 * Math.PI * 26;
+  function tmHtml(id, target) {
+    const x = timers[id], run = !!(x && x.st), ms = tmMs(id);
+    return '<div class="ad-tm" data-tm="' + esc(id) + '" data-target="' + target + '"><svg class="ad-ring" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="26"/><circle class="fg" cx="32" cy="32" r="26" transform="rotate(-90 32 32)" stroke-dasharray="0 ' + RING.toFixed(1) + '"/></svg>' +
+      '<div class="ad-tt"><b class="ad-clk">0:00</b><span class="ad-tgt">of ~' + target + ' min</span></div>' +
+      '<div class="ad-tb"><button class="ghost" data-act="tm" data-id="' + esc(id) + '">' + (run ? "⏸ Pause" : ms ? "▶ Resume" : "▶ Start") + "</button>" + (ms && !run ? '<button class="ad-link" data-act="tmreset" data-id="' + esc(id) + '">reset</button>' : "") + "</div></div>";
+  }
+  function tickTimers() {
+    document.querySelectorAll("#todayAudit [data-tm]").forEach((el) => {
+      const ms = tmMs(el.dataset.tm), tgt = +el.dataset.target * 60000, f = tgt ? ms / tgt : 0;
+      el.querySelector(".ad-clk").textContent = clock(ms);
+      const fg = el.querySelector(".fg"); fg.setAttribute("stroke-dasharray", (Math.min(1, f) * RING).toFixed(1) + " " + RING.toFixed(1));
+      el.classList.toggle("over", f > 1); el.classList.toggle("run", !!(timers[el.dataset.tm] && timers[el.dataset.tm].st));
+      el.querySelector(".ad-tgt").textContent = f > 1 ? "+" + clock(ms - tgt) + " over ~" + el.dataset.target + " min" : "of ~" + el.dataset.target + " min";
+    });
+  }
+  function toggleTimer(id) {
+    const x = timers[id] || (timers[id] = { acc: 0, st: null }), now = Date.now();
+    if (x.st) { x.acc += now - x.st; x.st = null; }
+    else {
+      Object.keys(timers).forEach((k) => { const o = timers[k]; if (o.st) { o.acc += now - o.st; o.st = null; } }); // one timer at a time
+      x.st = now;
+    }
+    saveTm(); render();
+  }
+  setInterval(tickTimers, 1000);
+
   // ---------- actions
   let toastEl, toastT, undoFn = null;
   function toast(msg, undo) {
@@ -110,6 +143,9 @@
   function grade(id, g) {
     const tp = byId[id], st = DB.t[id]; if (!tp || !st || !st.d0) return;
     const prev = JSON.parse(JSON.stringify(st)), n = P.review(tp, st, g, items(), cfg(), today());
+    const secs = Math.round(tmMs(id) / 1000), e = n.l && n.l[n.l.length - 1];
+    if (secs >= 5 && e) e.push(secs); // time you actually took, saved with this revision
+    delete timers[id]; saveTm();
     put(id, n); commit(); render(); updateBadge();
     toast(n.due ? "Next revision: " + fmtD(n.due, true) : "All revisions done for this topic", () => restore(id, prev));
   }
@@ -163,11 +199,20 @@
       const next = all.filter((x) => x.st && x.st.due && x.st.due > t).map((x) => x.st.due).sort()[0];
       h += '<div class="ad-note">' + (next ? "Next revision: <b>" + fmtD(next, true) + "</b>." : "Every learned topic has finished its schedule.") + "</div>";
     }
+    // what you already revised today, with the time you actually took against the recommendation
+    const rev = all.filter((q) => q.st && q.st.l.length && q.st.l[q.st.l.length - 1][0] === t);
+    if (rev.length) {
+      const timed = rev.filter((q) => q.st.l[q.st.l.length - 1][2] != null);
+      const took = timed.reduce((a, q) => a + q.st.l[q.st.l.length - 1][2], 0) / 60, rec = timed.reduce((a, q) => a + P.mins(byTp(q.tp), Math.max(0, q.st.s - 1)), 0);
+      h += '<div class="ad-note" style="margin-top:10px">Revised today: <b>' + rev.length + (rev.length === 1 ? " topic" : " topics") + "</b>" +
+        (timed.length ? " · you took <b>" + mm(took) + " min</b> against ~" + mm(rec) + " min recommended" + (timed.length < rev.length ? " (" + timed.length + " timed)" : "") : "") + ".</div>";
+    }
     h += "</div>";
     due.forEach(({ tp, st }) => {
       const T = byTp(tp);
       h += '<div class="ad-item"><div class="ad-t">' + esc(T.t) + '</div><div class="ad-m"><span>' + esc(T.chName) + " · pg " + esc(T.pg) + "</span>" + tagsOf(T) +
         '<span>~' + mm(P.mins(T, st.s)) + " min · revision " + (st.s + 1) + "</span>" + (st.ov ? '<span class="ad-tag slip">slipped from ' + fmtD(st.ov) + "</span>" : "") + "</div>" +
+        tmHtml(tp.id, Math.max(1, mm(P.mins(T, st.s)))) +
         '<div class="ad-g"><button class="easy" data-act="grade" data-g="easy" data-id="' + esc(tp.id) + '">Easy</button><button class="ok" data-act="grade" data-g="ok" data-id="' + esc(tp.id) + '">Okay</button><button class="hard" data-act="grade" data-g="hard" data-id="' + esc(tp.id) + '">Hard</button></div></div>';
     });
     return h;
@@ -245,7 +290,7 @@
         (ui.sub === "forecast" ? renderForecast(c, t) : renderIndex(t)) + '<div class="ad-sync">' + esc(syncLine()) + "</div>";
     }
     const T = $("todayAudit");
-    if (isShown(T)) T.innerHTML = renderToday(c, t);
+    if (isShown(T)) { T.innerHTML = renderToday(c, t); tickTimers(); }
   }
   function updateBadge() { if (window.Hub) window.Hub.badge(); }
   const dueCount = () => items().filter((x) => x.st && x.st.due && x.st.due <= today()).length;
@@ -258,6 +303,8 @@
     else if (a === "grade") grade(b.dataset.id, b.dataset.g);
     else if (a === "date") editDate(b.dataset.id);
     else if (a === "ch") { const i = ui.closed.indexOf(b.dataset.id); if (i >= 0) ui.closed.splice(i, 1); else ui.closed.push(b.dataset.id); saveUi(); render(); }
+    else if (a === "tm") toggleTimer(b.dataset.id);
+    else if (a === "tmreset") { delete timers[b.dataset.id]; saveTm(); render(); }
     else if (a === "respread") respread();
     else if (a === "export") {
       const el = document.createElement("a");

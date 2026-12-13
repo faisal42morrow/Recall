@@ -18,7 +18,9 @@ function clean(k, n) {
   if (!n || typeof n.ts !== "number" || !isFinite(n.ts)) return null;
   if (k === "_cfg") return { ts: n.ts, cap: num(n.cap, 1, 16) };
   if (!/^[A-Za-z0-9_-]{1,20}$/.test(k)) return null;
-  return { d: isDate(n.d) ? n.d : null, ts: n.ts };
+  const r = { d: isDate(n.d) ? n.d : null, ts: n.ts };
+  if (n.b) r.b = 1; // ticked through "already finished up to..." (not counted in the pace check)
+  return r;
 }
 
 module.exports = async (req, res) => {

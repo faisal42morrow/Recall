@@ -16,7 +16,7 @@
   };
 
   // lecs: flat, in watching order [{id, min, opt}], done: { id: "YYYY-MM-DD" } (ticked lectures only)
-  function plan(lecs, done, today, deadline, capMin) {
+  function plan(lecs, done, today, deadline) {
     const req = lecs.filter((x) => !x.opt);
     const left = req.filter((x) => !done[x.id]);
     const doneToday = req.filter((x) => done[x.id] === today);
@@ -34,15 +34,23 @@
         queue.push(x); acc += x.min;
       }
     }
-    const spread = target + 0; // minutes per day at the current pace
-    const fin = capMin > 0 && left.length ? ds(dn(today) + Math.ceil(remaining / capMin) - 1) : null;
-    const status = !left.length ? "done" : !capMin ? "good" : target <= capMin * 0.85 ? "good" : target <= capMin ? "tight" : "over";
     return {
       target, need: Math.max(0, need), doneToday, doneMin: dMin, queue, queueMin: acc, remaining, left, days,
-      toDeadline: dn(deadline) - dn(today) + 1, totalMin: sum(req), spread, finishAtCap: fin, status,
+      toDeadline: dn(deadline) - dn(today) + 1, totalMin: sum(req),
       next: left.find((x) => !queue.includes(x)) || null,
     };
   }
-  const api = { plan, daysLeft, dn, ds, HOLD };
+  // How fast you have really been going: minutes of lectures ticked per day over the last (up to) 7 days before today.
+  // Lectures ticked through "already finished up to..." (rec.b) are not real watching, so they are ignored.
+  // recs: { id: { d: "YYYY-MM-DD", b: 1? } }. Returns null until there is at least one earlier day of data.
+  function pace(lecs, recs, today) {
+    const real = lecs.filter((x) => !x.opt && recs[x.id] && recs[x.id].d && !recs[x.id].b && recs[x.id].d < today);
+    if (!real.length) return null;
+    const first = Math.min.apply(null, real.map((x) => dn(recs[x.id].d)));
+    const days = Math.min(7, dn(today) - first), from = dn(today) - days;
+    const mins = real.filter((x) => dn(recs[x.id].d) >= from).reduce((s, x) => s + x.min, 0);
+    return { avg: mins / days, days };
+  }
+  const api = { plan, pace, daysLeft, dn, ds, HOLD };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.AfmPlan = api;
 })(typeof window !== "undefined" ? window : globalThis);
