@@ -25,6 +25,10 @@ function clean(k, n) {
       learnBy: isDate(n.learnBy) ? n.learnBy : null, fullRev: num(n.fullRev, 0, 90), pages: num(n.pages, 20, 3000), mpp: num(n.mpp, 0.5, 60),
     };
   }
+  if (k.indexOf("kw:") === 0) {
+    if (!/^kw:[A-Za-z0-9_-]{1,40}$/.test(k) || typeof n.k !== "string") return null;
+    return { k: n.k.slice(0, 2000), ts: n.ts };
+  }
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(k)) return null;
   const l = Array.isArray(n.l)
     ? n.l.filter((x) => Array.isArray(x) && isDate(x[0]) && GRADES.includes(x[1])).slice(-40).map((x) => (typeof x[2] === "number" && x[2] >= 0 && x[2] <= 36000 ? [x[0], x[1], Math.round(x[2])] : [x[0], x[1]]))
