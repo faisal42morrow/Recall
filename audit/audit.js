@@ -27,7 +27,8 @@
   const sylOf = (ch) => syl.find((s) => s.id === String(ch.n));
   const pagesIndexed = A.chapters.reduce((a, ch) => { const s = sylOf(ch); return a + (s ? pagesOf(s) : ch.topics.length / 1.5); }, 0);
   const defaultMpp = pagesIndexed ? topics.reduce((a, x) => a + x.min, 0) / pagesIndexed : 5; // my estimate, minutes per page
-  const DB = Object.assign({ t: {}, cfg: {}, cts: 0 }, safe(lsGet(LS)));
+  const DB = Object.assign({ t: {}, cfg: {}, cts: 0, kw: {} }, safe(lsGet(LS)));
+  if (!DB.kw) DB.kw = {};
   const pend = new Set(safe(lsGet(PEND)).k || []);
   const ui = Object.assign({ sub: "index", closed: [] }, safe(lsGet(UI)));
   if (ui.sub !== "forecast") ui.sub = "index";
@@ -67,7 +68,7 @@
     if (!hasKey() || !pend.size || flushing) return;
     flushing = true;
     const sent = [...pend], out = {};
-    sent.forEach((k) => { const v = k === "_cfg" ? Object.assign({}, DB.cfg, { ts: DB.cts }) : DB.t[k]; if (v) out[k] = v; });
+    sent.forEach((k) => { const v = k === "_cfg" ? Object.assign({}, DB.cfg, { ts: DB.cts }) : k.indexOf("kw:") === 0 ? DB.kw[k.slice(3)] : DB.t[k]; if (v) out[k] = v; });
     let ok = false;
     try { await api("POST", { items: out }); sent.forEach((k) => pend.delete(k)); lsSet(PEND, JSON.stringify({ k: [...pend] })); setSync("synced"); ok = true; }
     catch (e) { syncErr(e); }
@@ -84,6 +85,9 @@
         const r = rem[k]; if (!r) return;
         if (k === "_cfg") {
           if ((r.ts || 0) > DB.cts) { DB.cfg = {}; ["budget", "exam", "learnBy", "fullRev", "pages", "mpp"].forEach((f) => { if (r[f] != null) DB.cfg[f] = r[f]; }); DB.cts = r.ts; changed = true; }
+        } else if (k.indexOf("kw:") === 0) {
+          const id = k.slice(3);
+          if (!DB.kw[id] || (r.ts || 0) > (DB.kw[id].ts || 0)) { DB.kw[id] = r; changed = true; }
         } else if (!DB.t[k] || (r.ts || 0) > (DB.t[k].ts || 0)) { DB.t[k] = r; changed = true; }
       });
       if (changed) lsSet(LS, JSON.stringify(DB));
@@ -127,6 +131,26 @@
     saveTm(); render();
   }
   setInterval(tickTimers, 1000);
+
+  // ---------- personal keywords (written by you, shown only when you open them; synced like everything else)
+  let kwOpen = null, kwDraft = null, kwEdit = false;
+  const kwOf = (id) => (DB.kw[id] && DB.kw[id].k) || "";
+  function kwHtml(id) {
+    const has = !!kwOf(id), open = kwOpen === id;
+    let h = '<div class="ad-kw"><button class="ad-link" data-act="kw" data-id="' + esc(id) + '">' + (open ? "▾" : "▸") + " Keywords" + (has && !open ? " •" : "") + "</button>";
+    if (open) {
+      if (kwEdit || !has) {
+        h += '<textarea class="ad-kwt" rows="4" maxlength="2000" placeholder="Your own dots: keywords, sub-headings…" data-kwt="' + esc(id) + '">' + esc(kwDraft != null ? kwDraft : kwOf(id)) + '</textarea>' +
+          '<div class="ad-kwb"><button class="ghost" data-act="kwsave" data-id="' + esc(id) + '">Save</button><button class="ad-link" data-act="kwcancel">Cancel</button></div>';
+      } else h += '<div class="ad-kwv">' + esc(kwOf(id)) + '</div><div class="ad-kwb"><button class="ghost" data-act="kwedit" data-id="' + esc(id) + '">Edit</button></div>';
+    }
+    return h + "</div>";
+  }
+  function kwSave(id) {
+    const ta = document.querySelector('[data-kwt="' + id + '"]'), v = (ta ? ta.value : kwDraft || "").trim().slice(0, 2000);
+    DB.kw[id] = { k: v, ts: Date.now() }; pend.add("kw:" + id); commit();
+    kwOpen = v ? id : null; kwDraft = null; kwEdit = false; render();
+  }
 
   // ---------- actions
   let toastEl, toastT, undoFn = null;
@@ -213,7 +237,7 @@
       h += '<div class="ad-item"><div class="ad-t">' + esc(T.t) + '</div><div class="ad-m"><span>' + esc(T.chName) + " · pg " + esc(T.pg) + "</span>" + tagsOf(T) +
         '<span>~' + mm(P.mins(T, st.s)) + " min · revision " + (st.s + 1) + "</span>" + (st.ov ? '<span class="ad-tag slip">slipped from ' + fmtD(st.ov) + "</span>" : "") + "</div>" +
         tmHtml(tp.id, Math.max(1, mm(P.mins(T, st.s)))) +
-        '<div class="ad-g"><button class="easy" data-act="grade" data-g="easy" data-id="' + esc(tp.id) + '">Easy</button><button class="ok" data-act="grade" data-g="ok" data-id="' + esc(tp.id) + '">Okay</button><button class="hard" data-act="grade" data-g="hard" data-id="' + esc(tp.id) + '">Hard</button></div></div>';
+        '<div class="ad-g"><button class="easy" data-act="grade" data-g="easy" data-id="' + esc(tp.id) + '">Easy</button><button class="ok" data-act="grade" data-g="ok" data-id="' + esc(tp.id) + '">Okay</button><button class="hard" data-act="grade" data-g="hard" data-id="' + esc(tp.id) + '">Hard</button></div>' + kwHtml(tp.id) + "</div>";
     });
     return h;
   }
@@ -224,7 +248,7 @@
       const st = DB.t[tp.id] && DB.t[tp.id].d0 ? DB.t[tp.id] : null, n = st ? st.l.length : 0;
       let status = "";
       if (st) status = "<span>Learned " + fmtD(st.d0) + " · " + n + (n === 1 ? " revision" : " revisions") + " done · " + (st.due ? "next " + (st.due <= t ? "due today" : fmtD(st.due)) : "schedule finished") + '</span> <button class="ad-link" data-act="date" data-id="' + esc(tp.id) + '">change date</button>';
-      return '<div class="ad-row' + (st ? " done" : "") + '"><input type="checkbox" aria-label="Mark done" data-chk="' + esc(tp.id) + '"' + (st ? " checked" : "") + '><div><div class="ad-t">' + esc(tp.t) + '</div><div class="ad-m"><span>pg ' + esc(tp.pg) + "</span>" + tagsOf(tp) + "<span>~" + mm(P.mins(tp, 0)) + " min</span>" + status + "</div></div></div>";
+      return '<div class="ad-row' + (st ? " done" : "") + '"><input type="checkbox" aria-label="Mark done" data-chk="' + esc(tp.id) + '"' + (st ? " checked" : "") + '><div><div class="ad-t">' + esc(tp.t) + '</div><div class="ad-m"><span>pg ' + esc(tp.pg) + "</span>" + tagsOf(tp) + "<span>~" + mm(P.mins(tp, 0)) + " min</span>" + status + "</div>" + kwHtml(tp.id) + "</div></div>";
     }).join("");
   }
   function renderIndex(t) {
@@ -303,6 +327,10 @@
     else if (a === "grade") grade(b.dataset.id, b.dataset.g);
     else if (a === "date") editDate(b.dataset.id);
     else if (a === "ch") { const i = ui.closed.indexOf(b.dataset.id); if (i >= 0) ui.closed.splice(i, 1); else ui.closed.push(b.dataset.id); saveUi(); render(); }
+    else if (a === "kw") { kwOpen = kwOpen === b.dataset.id ? null : b.dataset.id; kwDraft = null; kwEdit = false; render(); }
+    else if (a === "kwedit") { kwEdit = true; kwDraft = null; render(); }
+    else if (a === "kwsave") kwSave(b.dataset.id);
+    else if (a === "kwcancel") { kwOpen = null; kwDraft = null; kwEdit = false; render(); }
     else if (a === "tm") toggleTimer(b.dataset.id);
     else if (a === "tmreset") { delete timers[b.dataset.id]; saveTm(); render(); }
     else if (a === "respread") respread();
@@ -312,6 +340,8 @@
       el.download = "audit-progress-" + today() + ".json"; el.click();
     } else if (a === "import") $("adImport").click();
   }
+  const keepDraft = (e) => { if (e.target.dataset && e.target.dataset.kwt) kwDraft = e.target.value; };
+  V.addEventListener("input", keepDraft); $("todayAudit").addEventListener("input", keepDraft);
   V.addEventListener("click", onClick);
   $("todayAudit").addEventListener("click", onClick);
   V.addEventListener("change", async (e) => {
@@ -324,6 +354,7 @@
     } else if (t.id === "adImport" && t.files[0]) {
       const d = safe(await t.files[0].text()); let n = 0;
       Object.keys(d.t || {}).forEach((id) => { const r = d.t[id]; if (r && (!DB.t[id] || (r.ts || 0) > (DB.t[id].ts || 0))) { put(id, r); n++; } });
+      Object.keys(d.kw || {}).forEach((id) => { const r = d.kw[id]; if (r && (!DB.kw[id] || (r.ts || 0) > (DB.kw[id].ts || 0))) { DB.kw[id] = r; pend.add("kw:" + id); } });
       if (d.cfg && (d.cts || 0) > DB.cts) { DB.cfg = d.cfg; DB.cts = d.cts; pend.add("_cfg"); }
       commit(); render(); updateBadge(); toast(n + " topics imported");
     }
@@ -333,7 +364,7 @@
   // setting up sync on the main button also starts syncing Audit
   $("syncBtn").addEventListener("click", () => setTimeout(() => {
     if (!hasKey()) return;
-    pend.add("_cfg"); Object.keys(DB.t).forEach((id) => pend.add(id)); lsSet(PEND, JSON.stringify({ k: [...pend] })); syncAll();
+    pend.add("_cfg"); Object.keys(DB.t).forEach((id) => pend.add(id)); Object.keys(DB.kw).forEach((id) => pend.add("kw:" + id)); lsSet(PEND, JSON.stringify({ k: [...pend] })); syncAll();
   }, 0));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncAll(); });
   window.addEventListener("online", syncAll);

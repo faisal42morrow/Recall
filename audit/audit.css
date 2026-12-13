@@ -75,3 +75,8 @@ body.hub-open footer{display:none}
 .ad-tm.over .ad-clk{color:var(--hard)}
 .ad-tgt{font-size:12px;color:var(--mute)}
 .ad-tb{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+/* personal keywords */
+.ad-kw{margin-top:8px}
+.ad-kwt{width:100%;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;font-size:14px;resize:vertical}
+.ad-kwv{margin-top:6px;white-space:pre-wrap;font-size:14px;line-height:1.5;padding:8px 10px;border-left:3px solid var(--line)}
+.ad-kwb{display:flex;gap:12px;align-items:center;margin-top:6px}
