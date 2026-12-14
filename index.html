@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="session.css">
 <link rel="stylesheet" href="audit/audit.css">
 <link rel="stylesheet" href="afm/afm.css">
+<link rel="stylesheet" href="tracker/tracker.css">
 </head>
 <body>
 <header>
@@ -110,8 +111,11 @@
 
 <!-- ================= TODAY (AFM target + Audit revisions) ================= -->
 <section id="todayView" class="hidden hub">
-  <div id="todayAfm"></div>
-  <div id="todayAudit"></div>
+  <!-- Today has three pages: Study (AFM target + Audit due), Log (daily tracker), Reality (warnings + numbers) -->
+  <div id="todaySwitch" class="ad-sub"><button data-tv="study">Study</button><button data-tv="log">Log</button><button data-tv="real">Reality</button></div>
+  <div id="todayStudy" class="hidden"><div id="todayAfm"></div><div id="todayAudit"></div></div>
+  <div id="trkLog" class="hidden"></div>
+  <div id="trkReal"></div>
 </section>
 
 <!-- ================= SUBJECTS (Audit, AFM) ================= -->
@@ -158,6 +162,10 @@
 <script src="afm/afm.js"></script>
 <script src="afm/plan.js"></script>
 <script src="afm/afm-ui.js"></script>
+<!-- Daily tracker: scoring, warning wording, then the Log / Reality pages -->
+<script src="tracker/score.js"></script>
+<script src="tracker/messages.js"></script>
+<script src="tracker/tracker.js"></script>
 <script src="nav.js"></script>
 </body>
 </html>
