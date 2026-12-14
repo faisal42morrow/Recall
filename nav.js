@@ -30,6 +30,7 @@
     paintSubject();
     if (window.AuditUI) window.AuditUI.show();
     if (window.AfmUI) window.AfmUI.show();
+    if (window.Tracker) window.Tracker.show(name);
     badge();
   }
   // Practice is open: hide Today / Subjects, show the Test | Browse list switch
