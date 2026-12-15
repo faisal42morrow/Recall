@@ -85,3 +85,6 @@
 .trk-msg.nuke{border-color:var(--fail);background:rgba(212,80,74,.16)}.trk-msg.bad{border-color:var(--fail)}.trk-msg.warn{border-color:var(--hard)}.trk-msg.good{border-color:var(--ok)}
 .trk-tag{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px;color:var(--mute)}
 .trk-msg.nuke .trk-tag,.trk-msg.bad .trk-tag{color:var(--fail)}.trk-msg.warn .trk-tag{color:var(--hard)}.trk-msg.good .trk-tag{color:var(--ok)}
+.trk-ban{margin:0 2px 10px;padding:8px 12px;border:1px dashed var(--hard);border-radius:12px;background:rgba(217,162,27,.1)}
+.ad-sub button.dot{position:relative}
+.ad-sub button.dot::after{content:"";position:absolute;top:7px;right:12px;width:8px;height:8px;border-radius:50%;background:var(--fail)}

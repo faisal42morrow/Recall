@@ -28,6 +28,9 @@
     const ks = Object.keys(DB.d).filter((k) => k < date && DB.d[k].s && DB.d[k].s.length).sort();
     return ks.length ? DB.d[ks[ks.length - 1]].s.slice() : [];
   };
+  const yest = (t) => S.ds(S.dn(t) - 1);
+  const needYest = (t) => S.dn(yest(t)) >= S.dn(S.START) && !S.logged(DB.d[yest(t)]);
+  const defDate = (t) => (needYest(t) ? yest(t) : t); // you log a day the next morning, so open on yesterday until it has something in it
   const recOf = (date) => DB.d[date] || blank(prevSubjects(date));
   function commit() { lsSet(LS, JSON.stringify(DB)); lsSet(PEND, JSON.stringify({ k: [...pend] })); flush(); }
   function edit(date, fn) {
@@ -75,12 +78,11 @@
   async function syncAll() { await pull(); await flush(); render(); }
 
   // ---------- duration picker (bottom sheet with two snap wheels)
-  const ITEM = 40, HOURS = Array.from({ length: 16 }, (_, i) => i), MINS = Array.from({ length: 12 }, (_, i) => i * 5);
+  const ITEM = 40, MAXMIN = 23 * 60 + 59, HOURS = Array.from({ length: 24 }, (_, i) => i), MINS = Array.from({ length: 60 }, (_, i) => i);
   let sheet = null;
   function openPicker(o) { // o: {title, value, t: {floor, good}|null, hint, onSet(min)}
     closePicker();
-    const st = { h: Math.floor(o.value / 60), m: Math.round((o.value % 60) / 5) * 5 };
-    if (st.m === 60) { st.h++; st.m = 0; }
+    const v0 = Math.min(MAXMIN, Math.max(0, Math.round(o.value))), st = { h: Math.floor(v0 / 60), m: v0 % 60 };
     const el = document.createElement("div");
     el.id = "trkSheet";
     const chips = [];
@@ -91,7 +93,7 @@
       '<div class="trk-wheels"><div class="trk-sel"></div><div class="trk-wheel" id="trkWH">' + HOURS.map((x) => '<div class="trk-wi" data-i="' + x + '">' + x + "</div>").join("") + '</div><div class="trk-colon">h</div>' +
       '<div class="trk-wheel" id="trkWM">' + MINS.map((x) => '<div class="trk-wi" data-i="' + x + '">' + pad(x) + "</div>").join("") + '</div><div class="trk-colon">m</div></div>' +
       '<div class="trk-chips">' + chips.map((c) => '<button class="trk-chip" data-set="' + c[1] + '">' + esc(c[0]) + "</button>").join("") +
-      '<button class="trk-chip" data-add="15">+15m</button><button class="trk-chip" data-add="30">+30m</button><button class="trk-chip" data-add="60">+1h</button></div>' +
+      '<button class="trk-chip" data-add="5">+5m</button><button class="trk-chip" data-add="15">+15m</button><button class="trk-chip" data-add="30">+30m</button><button class="trk-chip" data-add="60">+1h</button></div>' +
       '<div class="trk-shb"><button class="ghost" data-sh="clear">Clear</button><span class="spc"></span><button class="ghost" data-sh="x">Cancel</button><button class="trk-go" data-sh="ok">Set</button></div></div>';
     document.body.appendChild(el);
     const wh = $("trkWH"), wm = $("trkWM"), out = $("trkShV");
@@ -100,18 +102,18 @@
       out.textContent = total() ? dur(total()) : "0m";
       [[wh, st.h], [wm, st.m]].forEach((x) => x[0].querySelectorAll(".trk-wi").forEach((i) => i.classList.toggle("on", +i.dataset.i === x[1])));
     };
-    const place = (smooth) => { wh.scrollTo({ top: st.h * ITEM, behavior: smooth ? "smooth" : "auto" }); wm.scrollTo({ top: (st.m / 5) * ITEM, behavior: smooth ? "smooth" : "auto" }); };
+    const place = (smooth) => { wh.scrollTo({ top: st.h * ITEM, behavior: smooth ? "smooth" : "auto" }); wm.scrollTo({ top: st.m * ITEM, behavior: smooth ? "smooth" : "auto" }); };
     const bind = (w, key, step, max) => {
       let tm;
       w.addEventListener("scroll", () => { clearTimeout(tm); tm = setTimeout(() => { const i = Math.max(0, Math.min(max, Math.round(w.scrollTop / ITEM))); st[key] = i * step; paint(); }, 60); });
       w.addEventListener("click", (e) => { const it = e.target.closest(".trk-wi"); if (!it) return; st[key] = +it.dataset.i; paint(); place(true); });
     };
-    bind(wh, "h", 1, HOURS.length - 1); bind(wm, "m", 5, MINS.length - 1);
+    bind(wh, "h", 1, HOURS.length - 1); bind(wm, "m", 1, MINS.length - 1);
     el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-sh],[data-set],[data-add]"); if (!b) return;
       if (b.dataset.set != null || b.dataset.add != null) {
         let v = b.dataset.set != null ? +b.dataset.set : total() + +b.dataset.add;
-        v = Math.min(15 * 60 + 55, Math.max(0, Math.round(v / 5) * 5)); st.h = Math.floor(v / 60); st.m = v % 60; paint(); place(true); return;
+        v = Math.min(MAXMIN, Math.max(0, v)); st.h = Math.floor(v / 60); st.m = v % 60; paint(); place(true); return;
       }
       const a = b.dataset.sh;
       if (a === "ok") { const v = total(); closePicker(); o.onSet(v); } else if (a === "clear") { closePicker(); o.onSet(0); } else closePicker();
@@ -146,7 +148,7 @@
     const ym = (ui.mon || date.slice(0, 7)), first = ym + "-01", n0 = S.dn(first);
     const dow = (new Date(n0 * 86400000).getUTCDay() + 6) % 7;
     const dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate(), last = ym + "-" + pad(dim);
-    const rows = Math.ceil((dow + dim) / 7), ms = S.avg(DB.d, first, last, t);
+    const pend = S.pendDay(DB.d, t, new Date().getHours()), rows = Math.ceil((dow + dim) / 7), ms = S.avg(DB.d, first, last, t, pend);
     const shift = (d) => { const x = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + d, 1)); return x.getUTCFullYear() + "-" + pad(x.getUTCMonth() + 1); };
     let h = '<div class="ad-card"><div class="trk-calh"><button class="ghost" data-mon="' + shift(-1) + '" aria-label="Previous month">‹</button><b>' +
       new Date(n0 * 86400000).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }) + '</b><button class="ghost" data-mon="' + shift(1) + '" aria-label="Next month">›</button></div>' +
@@ -160,22 +162,24 @@
         let cls = "off", txt = "";
         if (!before && !fut) {
           const p = S.dayPct(rec);
-          if (p == null) { cls = isT ? "today" : "ghost"; txt = isT ? "" : "0"; } else { cls = p >= 70 ? "c2" : p >= 40 ? "c1" : "c0"; txt = p; }
+          if (p == null) { const quiet = isT || ds_ === pend; cls = quiet ? "today" : "ghost"; txt = quiet ? "" : "0"; } else { cls = p >= 70 ? "c2" : p >= 40 ? "c1" : "c0"; txt = p; }
         }
         h += '<button class="trk-d ' + cls + (ds_ === date ? " sel" : "") + (isT ? " now" : "") + '" data-day="' + ds_ + '"' + (before || fut ? " disabled" : "") + '><span>' + day + "</span><em>" + txt + "</em></button>";
       }
-      const w0 = S.ds(n0 + r * 7 - dow), ws = S.avg(DB.d, w0, S.ds(S.dn(w0) + 6), t);
+      const w0 = S.ds(n0 + r * 7 - dow), ws = S.avg(DB.d, w0, S.ds(S.dn(w0) + 6), t, pend);
       h += '<div class="trk-ws">' + (ws == null ? "·" : ws + "%") + "</div></div>";
     }
-    return h + '</div><div class="ad-note" style="margin-top:8px">Month score: <b>' + (ms == null ? "—" : ms + "%") + "</b>. Tracked days with nothing logged count as 0. Tap a day to open or backfill it.</div></div>";
+    return h + '</div><div class="ad-note" style="margin-top:8px">Month score: <b>' + (ms == null ? "—" : ms + "%") + "</b>. Finished days with nothing logged count as 0. Tap a day to open or backfill it.</div></div>";
   }
 
   function renderLog() {
     const t = today(); let date = ui.date;
-    if (!date || date > t || date < S.START) date = ui.date = t;
+    if (!date || date > t || date < S.START) date = ui.date = defDate(t);
     const rec = recOf(date), sc = S.scoreDay(rec), subs = rec.s || [], isToday = date === t;
     let h = '<div class="trk-dn"><button class="ghost" data-nav="-1"' + (date <= S.START ? " disabled" : "") + ' aria-label="Previous day">‹</button><div><b>' +
       fmtD(date, { weekday: "short", day: "numeric", month: "short" }) + "</b>" + (isToday ? "" : ' <button class="ad-link" data-nav="today">back to today</button>') + '</div><button class="ghost" data-nav="1"' + (isToday ? " disabled" : "") + ' aria-label="Next day">›</button></div>';
+    if (date === yest(t)) h += '<div class="ad-note trk-ban">Logging <b>yesterday</b>. Today gets logged tomorrow morning, or tap › to log it live.</div>';
+    else if (!isToday) h += '<div class="ad-note trk-ban">Backfilling an earlier day.</div>';
     const pc = sc.logged ? sc.pct : null;
     h += '<div class="ad-card trk-score ' + (pc == null ? "" : pc >= 70 ? "g" : pc >= 40 ? "a" : "r") + '"><div class="ad-h">Day score</div><div class="trk-big">' + (pc == null ? "—" : pc + "%") + (pc == null ? "" : ' <span>' + tierName(pc) + "</span>") + "</div>" +
       '<div class="af-bar"><i style="width:' + (pc || 0) + '%"></i></div><div class="ad-note" style="margin-top:8px">Self-study <b>' + dur(sc.self) + "</b> (floor " + dur(S.FLOOR.P.floor) + ", good " + dur(S.FLOOR.P.good) + ")" +
@@ -218,7 +222,7 @@
   }
   function examDate() { const c = safe(lsGet("recall:audit:v1")).cfg || {}; return /^\d{4}-\d{2}-\d{2}$/.test(c.exam || "") ? c.exam : "2027-05-01"; }
   function renderReal() {
-    const t = today(), now = new Date(), st = S.stats(DB.d, t);
+    const t = today(), now = new Date(), st = S.stats(DB.d, t, now.getHours());
     const afmPlan = afmPlanNow(), exam = examDate();
     const c = { today: t, hour: now.getHours(), stats: st, jan31: daysTo("2027-01-31", t), feb28: daysTo("2027-02-28", t), mar31: daysTo("2027-03-31", t), exam: daysTo(exam, t),
       afm: afmPlan ? { need: afmPlan.need, left: afmPlan.remaining, target: afmPlan.target } : null };
@@ -235,11 +239,11 @@
       h += '<div class="trk-hrs"><div><span>You should have (floor)</span><b>' + dur(should) + '</b></div><div><span>Target</span><b>' + dur(goodS) + '</b></div><div class="' + (actual >= should ? "ok" : "bad") + '"><span>You actually did</span><b>' + dur(actual) + "</b></div></div>" +
         '<div class="trk-hb"><i class="a" style="width:' + (actual / mx) * 100 + '%"></i><u style="left:' + (should / mx) * 100 + '%"></u><u class="g" style="left:' + (goodS / mx) * 100 + '%"></u></div>' +
         '<div class="ad-note" style="margin-top:8px">' + (actual >= goodS ? "Above target. Keep it." : actual >= should ? "Above the floor, below the target: <b>" + dur(goodS - actual) + "</b> short." : "<b>" + dur(should - actual) + " below even the floor.</b>") + " Floor is " + dur(S.FLOOR.P.floor) + "/day, target " + dur(S.FLOOR.P.good) + "/day (Audit + revision + practice, classes not counted). Class hours so far: " + dur(st.cls) + ".</div>";
-    } else h += '<div class="ad-note">Starts counting from tomorrow. Today: <b>' + dur(st.todayScore ? st.todayScore.self : 0) + "</b> of the " + dur(S.FLOOR.P.floor) + " floor.</div>";
+    } else h += '<div class="ad-note">' + (st.pend ? "Starts counting as soon as yesterday is logged." : "No finished day to count yet.") + "</div>";
     h += "</div>";
     // leaks
     const l7 = st.last7, dsd = l7.days ? l7.DS : 0;
-    h += '<div class="ad-card"><div class="ad-h">Where the time went, last ' + l7.days + (l7.days === 1 ? " day" : " days") + '</div><div class="trk-hrs"><div class="' + (dsd > 60 ? "bad" : "") + '"><span>Doomscrolling</span><b>' + dur(l7.DS) + "</b></div><div><span>Social</span><b>" + dur(l7.SO) + "</b></div><div><span>Rest</span><b>" + dur(l7.RE) + "</b></div></div>" +
+    if (l7.days) h += '<div class="ad-card"><div class="ad-h">Where the time went, last ' + l7.days + (l7.days === 1 ? " day" : " days") + '</div><div class="trk-hrs"><div class="' + (dsd > 60 ? "bad" : "") + '"><span>Doomscrolling</span><b>' + dur(l7.DS) + "</b></div><div><span>Social</span><b>" + dur(l7.SO) + "</b></div><div><span>Rest</span><b>" + dur(l7.RE) + "</b></div></div>" +
       '<div class="ad-note" style="margin-top:8px">Self-study in the same days: <b>' + dur(l7.study) + "</b>. Time-wasters: <b>" + dur(l7.DS + l7.SO + l7.RE + l7.SB) + "</b>.</div></div>";
     // AFM
     if (afmPlan) {
@@ -253,7 +257,7 @@
 
   // ---------- switch + render
   function paintSwitch() {
-    SW.querySelectorAll("[data-tv]").forEach((b) => b.classList.toggle("on", b.dataset.tv === ui.sub));
+    SW.querySelectorAll("[data-tv]").forEach((b) => { b.classList.toggle("on", b.dataset.tv === ui.sub); if (b.dataset.tv === "log") b.classList.toggle("dot", needYest(today())); });
     ST.classList.toggle("hidden", ui.sub !== "study"); L.classList.toggle("hidden", ui.sub !== "log"); R.classList.toggle("hidden", ui.sub !== "real");
   }
   function render() {
@@ -304,7 +308,7 @@
     if (!hasKey()) return;
     Object.keys(DB.d).forEach((k) => pend.add(k)); lsSet(PEND, JSON.stringify({ k: [...pend] })); syncAll();
   }, 0));
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { ui.date = null; syncAll(); } });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (today() !== lastDay) { lastDay = today(); ui.date = null; } syncAll(); } });
   window.addEventListener("online", syncAll);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePicker(); });
   let lastDay = today();
