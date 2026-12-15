@@ -10,16 +10,16 @@
   // ctx: { today, hour, stats, afm: {need, left, target}|null, jan31, feb28, mar31, exam }  (all day counts include today)
   function build(c) {
     const st = c.stats, seed = S.dn(c.today), out = [], add = (lvl, tag, text) => out.push({ lvl, tag, text });
-    const ts = st.todayScore, hr = c.hour;
+    // you log a day the NEXT morning, so the day we judge is today only if it is already logged, otherwise yesterday
+    const ts = st.refScore, hr = c.hour, isT = st.ref === c.today, R = isT ? "today" : "yesterday", Rc = R[0].toUpperCase() + R.slice(1);
     const dsToday = ts ? ts.leaks.DS.min : 0, soToday = ts ? ts.leaks.SO.min : 0, reToday = ts ? ts.leaks.RE.min : 0, sbToday = ts ? ts.leaks.SB.min : 0;
     const selfToday = ts ? ts.self : 0, P = S.FLOOR.P;
 
-    // 1. nothing logged
-    if (!(ts && ts.logged) && hr >= 11) {
-      add(hr >= 18 ? 3 : 2, "No log", pick([
-        "It is " + (hr > 12 ? hr - 12 : hr) + (hr >= 12 ? " PM" : " AM") + " and you have logged NOTHING today. Not one fucking minute. Either you did nothing or you're too ashamed to write it down. Both are pathetic.",
-        "Zero entries today. Somewhere a guy who's clearing this May is already three hours in while you're staring at an app. Open Tally, log it, then get to work.",
-        "Nothing logged. The syllabus doesn't give a shit about your mood. Do the first block, log it, repeat.",
+    // 1. yesterday not logged yet (morning)
+    if (st.pend) {
+      add(2, "Log yesterday", pick([
+        "Yesterday is still blank. Open Tally and log it BEFORE you touch anything else today. A day you don't write down is a day you get to lie to yourself about.",
+        "Nothing for yesterday yet. Log it first, every morning, no exceptions. You can't fix what you refuse to look at.",
       ], seed));
     }
     // 2. ghost days
@@ -31,23 +31,23 @@
       const bad = dsToday > S.LEAKS.DS.bad, hrs = h(dsToday);
       add(bad ? 3 : 1, "Doomscrolling", bad
         ? pick([
-          hrs + " of doomscrolling today. You fed an algorithm for " + hrs + " while " + c.jan31 + " days burn down to 31 Jan. Delete the fucking app, you absolute clown.",
+          hrs + " of doomscrolling " + R + ". You fed an algorithm for " + hrs + " while " + c.jan31 + " days burn down to 31 Jan. Delete the fucking app, you absolute clown.",
           hrs + " of staring at a screen for nothing. That's a full AFM lecture you didn't watch so some stranger's reel could rot your brain. Pathetic.",
           "DOOMSCROLLING: " + hrs + ". Do you think the examiner gives marks for knowing what's trending? Get the fuck off your phone.",
         ], seed)
-        : hrs + " of doomscrolling already. This is how a bad day starts. Put the phone in another room, right now.");
+        : hrs + " of doomscrolling " + R + ". This is how a bad day starts. Put the phone in another room, right now.");
     } else if (st.last7.DS / Math.max(1, st.last7.days) > 40 && st.last7.days >= 3) {
       const t7 = st.last7.DS;
       add(2, "Doomscrolling", "This week you burned " + h(t7) + " doomscrolling. That is " + Math.floor(t7 / 60) + " AFM lectures' worth of time you'll never get back. Stop fucking lying to yourself that it's \"just a break\".");
     }
     // 4. social / rest / study break
-    if (soToday > S.LEAKS.SO.warn) add(soToday > S.LEAKS.SO.bad ? 2 : 1, "Social", h(soToday) + " on Social today. Your friends are not writing your exam. Nobody ever got a rank for being great company. Cut it.");
-    if (reToday > S.LEAKS.RE.warn) add(reToday > S.LEAKS.RE.bad ? 2 : 1, "Rest", h(reToday) + " of Rest. Rest is what you earn AFTER the floor, not instead of it. Get up.");
-    if (sbToday > S.LEAKS.SB.warn) add(sbToday > S.LEAKS.SB.bad ? 2 : 1, "Study breaks", h(sbToday) + " of \"study break\". A break that long is just procrastination with a nicer name.");
+    if (soToday > S.LEAKS.SO.warn) add(soToday > S.LEAKS.SO.bad ? 2 : 1, "Social", h(soToday) + " on Social " + R + ". Your friends are not writing your exam. Nobody ever got a rank for being great company. Cut it.");
+    if (reToday > S.LEAKS.RE.warn) add(reToday > S.LEAKS.RE.bad ? 2 : 1, "Rest", h(reToday) + " of Rest " + R + ". Rest is what you earn AFTER the floor, not instead of it. Get up.");
+    if (sbToday > S.LEAKS.SB.warn) add(sbToday > S.LEAKS.SB.bad ? 2 : 1, "Study breaks", h(sbToday) + " of \"study break\" " + R + ". A break that long is just procrastination with a nicer name.");
     // 5. today's study vs floor
-    if (ts && ts.logged && hr >= 20 && selfToday < P.floor) {
-      add(3, "Below the floor", "Self-study today: " + h(selfToday) + ". The FLOOR is " + h(P.floor) + ". The bare fucking minimum, and you couldn't clear it. Tomorrow it gets added to your pile, not forgotten.");
-    } else if (hr >= 15 && (!ts || selfToday < P.floor / 2) && ts && ts.logged) {
+    if (ts && ts.logged && (!isT || hr >= 20) && selfToday < P.floor) {
+      add(3, "Below the floor", "Self-study " + R + ": " + h(selfToday) + ". The FLOOR is " + h(P.floor) + ". The bare fucking minimum, and you couldn't clear it. That shortfall rolls onto the days ahead, it doesn't vanish.");
+    } else if (isT && hr >= 15 && ts && ts.logged && selfToday < P.floor / 2) {
       add(1, "Slow day", "Only " + h(selfToday) + " of self-study so far, " + h(P.floor - selfToday) + " short of the floor. The evening is where you win or lose this. Move.");
     }
     // 6. owed hours since the start
@@ -65,9 +65,9 @@
       add(2, "No practice", "ZERO practice logged this week. Reading is not studying. The exam makes you WRITE, and you've written fuck all.");
     }
     // 9. sleep
-    const sl = ts && ts.logged ? ts.items.find((i) => i.k === "S").min : 0;
+    const sl = ts ? ts.items.find((i) => i.k === "S").min : 0;
     if (sl > 0 && sl < S.FLOOR.S.floor) {
-      add(1, "Sleep", "Sleep: " + h(sl) + ". You can't memorise on fumes, and you'll blank in the exam hall. Fix tonight.");
+      add(1, "Sleep", "Sleep " + R + ": " + h(sl) + ". You can't memorise on fumes, and you'll blank in the exam hall. Fix tonight.");
     } else if (st.last7.sleepLow >= 3) add(2, "Sleep", st.last7.sleepLow + " nights this week under 6 hours. You're not grinding, you're slowly wrecking the machine you need on exam day.");
     // 10. NF / NM
     if (st.last7.nfRed + st.last7.nmRed >= 2) add(2, "Discipline", "NF/NM went red " + (st.last7.nfRed + st.last7.nmRed) + " times this week. If you can't control yourself for one day, how the hell do you plan to sit 3 hours in an exam hall?");
@@ -76,8 +76,8 @@
       c.jan31 + " days to 31 Jan: AFM classes, DT and FR first revision. " + c.feb28 + " days to 28 Feb: Audit first read. Exam in " + c.exam + " days. Count them. Then stop fucking around.");
     // 12. good news / motivation
     if (st.streak >= 3) add(0, "Streak", st.streak + " days in a row at 70% or better. THIS is what clearing CA Final looks like. Don't you dare break it tomorrow.");
-    else if (ts && ts.logged && ts.pct >= 85) add(0, "Good day", "Today: " + ts.pct + "%. That's a real day's work. Bank it, sleep properly, and do exactly the same tomorrow.");
-    else if (ts && ts.logged && ts.pct >= 60) add(0, "Okay day", "Today: " + ts.pct + "%. Floors are mostly cleared. Now go after the 'good' column, that's where passing marks are made.");
+    else if (ts && ts.pct >= 85) add(0, "Good day", Rc + ": " + ts.pct + "%. That's a real day's work. Bank it, sleep properly, and do exactly the same tomorrow.");
+    else if (ts && ts.pct >= 60) add(0, "Okay day", Rc + ": " + ts.pct + "%. Floors are mostly cleared. Now go after the 'good' column, that's where passing marks are made.");
     add(0, "Why", pick([
       "You are not tired, you're avoiding it. The paper is in May whether you're ready or not. Nobody is coming to do this for you.",
       "The version of you in the exam hall in May is built out of today's boring hours. Build him.",
@@ -89,8 +89,8 @@
   // headline for the top of the page, from the average of the last 3 finished days
   function verdict(st) {
     const a = st.avg3;
-    if (a == null) return { lvl: 1, big: "Day one. Don't fuck it up.", sub: "No finished days to judge yet." };
-    const sub = "Last 3 days averaged " + a + "%" + (st.week != null ? " · this week " + st.week + "%" : "") + (st.month != null ? " · month " + st.month + "%" : "");
+    if (a == null) return st.pend ? { lvl: 1, big: "Log yesterday first.", sub: "Nothing can be judged until yesterday is in." } : { lvl: 1, big: "Day one. Don't fuck it up.", sub: "No finished days to judge yet." };
+    const sub = "Recent days averaged " + a + "%" + (st.week != null ? " · this week " + st.week + "%" : "") + (st.month != null ? " · month " + st.month + "%" : "");
     if (a < 30) return { lvl: 3, big: "You're fucking failing.", sub };
     if (a < 55) return { lvl: 2, big: "Pathetic. You can do better and you know it.", sub };
     if (a < 75) return { lvl: 1, big: "Mediocre. Mediocre doesn't clear.", sub };

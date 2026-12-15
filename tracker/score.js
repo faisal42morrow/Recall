@@ -17,6 +17,7 @@
   const SUBJECTS = ["AFM", "IDT", "DT", "FR", "AAPE"];
   const CLASS_SUBJ = ["AFM", "IDT"];      // subjects that still have live classes (everything else is revision)
   const MAX_SUBJ = 2;                     // plus Audit, every day
+  const PEND_HOUR = 12;                   // you log the previous day each morning: until this hour an empty "yesterday" is pending, not a failure
   const FLOOR = {
     AU: { floor: 30, good: 60 }, R: { floor: 30, good: 90 }, SP: { floor: 30, good: 120 }, C: { floor: 30 },
     S: { floor: 360, good: 420 }, H: { floor: 20, good: 45 }, P: { floor: 120, good: 240 },
@@ -68,44 +69,63 @@
   }
   const dayPct = (rec) => (logged(rec) ? scoreDay(rec).pct : null);
 
-  // average % over a date range; days before START and after today are skipped, tracked days with nothing logged count as 0
-  function avg(db, from, to, today) {
+  // yesterday while it is still waiting to be logged (morning), else null
+  function pendDay(db, today, hour) {
+    const y = ds(dn(today) - 1);
+    return dn(y) >= dn(START) && !logged(db[y]) && hour < PEND_HOUR ? y : null;
+  }
+  // average % over a date range. Skipped: days before START, after today, the pending day, and today while it is still unlogged
+  // (today is not over, and it gets logged tomorrow morning). Every other tracked day with nothing logged counts as 0.
+  function avg(db, from, to, today, skip) {
     const a = Math.max(dn(from), dn(START)), b = Math.min(dn(to), dn(today));
-    if (b < a) return null;
     let sum = 0, n = 0;
-    for (let d = a; d <= b; d++) { const p = dayPct(db[ds(d)]); sum += p == null ? 0 : p; n++; }
-    return Math.round(sum / n);
+    for (let d = a; d <= b; d++) {
+      const k = ds(d), p = dayPct(db[k]);
+      if (k === skip || (k === today && p == null)) continue;
+      sum += p == null ? 0 : p; n++;
+    }
+    return n ? Math.round(sum / n) : null;
   }
   const weekStart = (date) => { const n = dn(date), dow = (new Date(n * DAY).getUTCDay() + 6) % 7; return ds(n - dow); };
 
-  // everything the Reality page and the warnings need
-  function stats(db, today) {
-    const t = dn(today), s0 = dn(START), past = Math.max(0, t - s0); // fully finished tracked days
-    let ghost = 0, shouldFloor = past * FLOOR.P.floor, shouldGood = past * FLOOR.P.good, actual = 0, cls = 0;
+  // everything the Reality page and the warnings need. hour = local hour now (decides if yesterday is still "pending")
+  function stats(db, today, hour) {
+    const t = dn(today), s0 = dn(START), pend = pendDay(db, today, hour == null ? 99 : hour);
+    let past = 0, ghost = 0, actual = 0, cls = 0; // past = finished days that count (a pending yesterday does not)
     for (let d = s0; d < t; d++) {
-      const rec = db[ds(d)];
+      const k = ds(d), rec = db[k];
+      if (k === pend) continue;
+      past++;
       if (!logged(rec)) ghost++;
       if (rec) { actual += selfStudy(rec); cls += classMin(rec); }
     }
-    const tr = db[today], ts = tr ? scoreDay(tr) : null;
+    const shouldFloor = past * FLOOR.P.floor, shouldGood = past * FLOOR.P.good;
+    // the day the warnings talk about: today if you already logged it, else yesterday (you log a day the next morning)
+    const yk = ds(t - 1), tr = db[today];
+    const ref = logged(tr) ? today : dn(yk) >= s0 && logged(db[yk]) ? yk : null;
+    const refScore = ref ? scoreDay(db[ref]) : null;
     const last7 = { DS: 0, SO: 0, RE: 0, SB: 0, days: 0, study: 0, nfRed: 0, nmRed: 0, sleepLow: 0, practice: 0 };
     for (let d = Math.max(s0, t - 6); d <= t; d++) {
-      const rec = db[ds(d)]; last7.days++;
+      const k = ds(d), rec = db[k];
+      if (k === pend || (k === today && !logged(rec))) continue;
+      last7.days++;
       if (!rec) continue;
-      Object.keys(LEAKS).forEach((k) => (last7[k] += mv(rec, k)));
+      Object.keys(LEAKS).forEach((x) => (last7[x] += mv(rec, x)));
       last7.study += selfStudy(rec);
-      (rec.s || []).forEach((s) => (last7.practice += mv(rec, "SP_" + s)));
+      (rec.s || []).forEach((x) => (last7.practice += mv(rec, "SP_" + x)));
       if (d < t && logged(rec)) { if (rec.nf === 0) last7.nfRed++; if (rec.nm === 0) last7.nmRed++; if (mv(rec, "S") < FLOOR.S.floor) last7.sleepLow++; }
     }
-    let streak = 0, from = t;
-    if (!(tr && logged(tr) && scoreDay(tr).pct >= 70)) from = t - 1;
-    for (let d = from; d >= s0; d--) { const p = dayPct(db[ds(d)]); if (p != null && p >= 70) streak++; else break; }
-    const a3 = past ? avg(db, ds(Math.max(s0, t - 3)), ds(t - 1), today) : null;
+    let streak = 0;
+    for (let d = tr && logged(tr) && scoreDay(tr).pct >= 70 ? t : t - 1; d >= s0; d--) {
+      const k = ds(d); if (k === pend) continue;
+      const p = dayPct(db[k]); if (p != null && p >= 70) streak++; else break;
+    }
     return {
-      today, past, ghost, shouldFloor, shouldGood, actual, cls, todayScore: ts, last7, streak, avg3: a3,
-      week: avg(db, weekStart(today), today, today), month: avg(db, today.slice(0, 8) + "01", today, today),
+      today, past, ghost, pend, shouldFloor, shouldGood, actual, cls, ref, refScore, todayScore: tr ? scoreDay(tr) : null, last7, streak,
+      avg3: past ? avg(db, ds(Math.max(s0, t - 3)), ds(t - 1), today, pend) : null,
+      week: avg(db, weekStart(today), today, today, pend), month: avg(db, today.slice(0, 8) + "01", today, today, pend),
     };
   }
-  const api = { dn, ds, START, SUBJECTS, CLASS_SUBJ, MAX_SUBJ, FLOOR, LEAKS, OTHER, isClassSubj, mainKey, tierOf, mv, logged, selfStudy, classMin, scoreDay, dayPct, avg, weekStart, stats };
+  const api = { dn, ds, START, SUBJECTS, CLASS_SUBJ, MAX_SUBJ, FLOOR, LEAKS, OTHER, isClassSubj, mainKey, tierOf, mv, logged, selfStudy, classMin, scoreDay, dayPct, avg, pendDay, PEND_HOUR, weekStart, stats };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackerScore = api;
 })(typeof window !== "undefined" ? window : globalThis);
