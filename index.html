@@ -9,6 +9,9 @@
 <link rel="stylesheet" href="audit/audit.css">
 <link rel="stylesheet" href="afm/afm.css">
 <link rel="stylesheet" href="tracker/tracker.css">
+<!-- AITT:start (temporary, remove after the exam: see README) -->
+<link rel="stylesheet" href="aitt/aitt.css">
+<!-- AITT:end -->
 </head>
 <body>
 <header>
@@ -121,8 +124,8 @@
 <!-- ================= SUBJECTS (Audit, AFM) ================= -->
 <section id="subjectsView" class="hidden hub">
   <div class="ad-sub subj-switch"><button data-subj-go="audit">Audit</button><button data-subj-go="afm">AFM</button></div>
-  <div id="auditView"></div>
-  <div id="afmView" class="hidden"></div>
+  <div id="auditView" data-subj-view="audit"></div>
+  <div id="afmView" class="hidden" data-subj-view="afm"></div>
 </section>
 
 <dialog id="edDlg">
@@ -166,6 +169,18 @@
 <script src="tracker/score.js"></script>
 <script src="tracker/messages.js"></script>
 <script src="tracker/tracker.js"></script>
+<!-- AITT:start (temporary, remove after the exam: see README) -->
+<script src="aitt/aitt-data.js"></script>
+<script src="aitt/data-1.js"></script>
+<script src="aitt/data-2.js"></script>
+<script src="aitt/data-3.js"></script>
+<script src="aitt/data-4.js"></script>
+<script src="aitt/data-5.js"></script>
+<script src="aitt/data-6.js"></script>
+<script src="aitt/data-7.js"></script>
+<script src="aitt/data-8.js"></script>
+<script src="aitt/aitt-ui.js"></script>
+<!-- AITT:end -->
 <script src="nav.js"></script>
 </body>
 </html>
