@@ -7,17 +7,17 @@
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const KEY = "recall:nav:subject";
   const own = ["todayView", "subjectsView"], theirs = ["testView", "browseView"];
-  let subject = lsGet(KEY) === "afm" ? "afm" : "audit";
+  const views = () => [...document.querySelectorAll("[data-subj-view]")].map((v) => v.dataset.subjView);
+  let subject = views().includes(lsGet(KEY)) ? lsGet(KEY) : "audit";
   let current = null;
   let last = $("tabBrowse").classList.contains("on") ? "tabBrowse" : "tabTest"; // which Practice page was open (app.js has already restored it)
 
   function badge() {
-    const n = (window.AuditUI ? window.AuditUI.dueCount() : 0) + (window.AfmUI ? window.AfmUI.queueCount() : 0), b = $("auditBadge");
+    const n = (window.AuditUI ? window.AuditUI.dueCount() : 0) + (window.AfmUI ? window.AfmUI.queueCount() : 0) + (window.HubExtra || []).reduce((a, f) => a + f(), 0), b = $("auditBadge");
     if (!b) return; b.textContent = n; b.classList.toggle("hidden", !n);
   }
   function paintSubject() {
-    $("auditView").classList.toggle("hidden", subject !== "audit");
-    $("afmView").classList.toggle("hidden", subject !== "afm");
+    document.querySelectorAll("[data-subj-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.subjView !== subject));
     document.querySelectorAll("[data-subj-go]").forEach((b) => b.classList.toggle("on", b.dataset.subjGo === subject));
   }
   function open(name) {
@@ -31,6 +31,7 @@
     if (window.AuditUI) window.AuditUI.show();
     if (window.AfmUI) window.AfmUI.show();
     if (window.Tracker) window.Tracker.show(name);
+    (window.HubOpen || []).forEach((f) => f(name));
     badge();
   }
   // Practice is open: hide Today / Subjects, show the Test | Browse list switch
@@ -47,7 +48,8 @@
   $("tabBrowse").addEventListener("click", () => { last = "tabBrowse"; leave(); });
   document.querySelectorAll("[data-subj-go]").forEach((b) => b.addEventListener("click", () => {
     subject = b.dataset.subjGo; lsSet(KEY, subject); paintSubject();
-    if (subject === "audit" && window.AuditUI) window.AuditUI.show(); else if (window.AfmUI) window.AfmUI.show();
+    const x = (window.HubSubjects || {})[subject];
+    if (x) x.show(); else if (subject === "audit" && window.AuditUI) window.AuditUI.show(); else if (window.AfmUI) window.AfmUI.show();
   }));
   // while Today / Subjects is open, the flashcard keyboard shortcuts (1/2/3/space/N) must not act on a hidden session
   document.addEventListener("keydown", (e) => {
