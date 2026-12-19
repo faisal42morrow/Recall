@@ -28,3 +28,18 @@ Lives under **Subjects › Audit**. **Index**: tick a topic when you finish it. 
 - Scheduling lives in `audit/planner.js`: a revision goes on the lightest day near its ideal date, so days don't pile up. Starred topics get shorter gaps, more repetitions and a bit more time.
 - Progress syncs through `api/audit.js` (own Redis hash, same `SYNC_KEY`, no new setup). Without sync it is saved in the browser.
 - Settings (minutes per day, exam date, first-read deadline) are on the Forecast sub-tab. The exam date defaults to a placeholder.
+
+## AITT (Advanced ITT) MCQ practice: temporary, remove after the exam
+
+Daily MCQ practice for the AITT test on 8 Jan 2027. It shows up as a card on Today › Study and as **Subjects › AITT**
+(Practice / Progress / Settings). About 2,100 de-duplicated questions from four PDFs; each day the site picks your
+10-12 (wrong ones come back after 1 and 3 days, the rest are spread evenly over the chapters).
+
+It is built so that it can be deleted without touching anything else. After 8 Jan it also hides itself, so nothing breaks if you forget.
+
+To remove it for good:
+1. If you use sync: Subjects › AITT › Settings › **Wipe AITT progress** (clears the saved results in Redis).
+2. Delete the folder `aitt/` and the file `api/aitt.js`.
+3. In `index.html` delete the two blocks between `<!-- AITT:start` and `<!-- AITT:end -->` (a stylesheet in `<head>` and the scripts above `nav.js`).
+
+Nothing else refers to AITT (`nav.js` only has generic hooks that do nothing when no section registers itself).
