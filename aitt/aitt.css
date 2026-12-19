@@ -1,0 +1,35 @@
+/* AITT MCQ practice (temporary section, remove after the exam). Uses the site's colour variables, so light/dark both work. */
+.at-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mute);margin-bottom:4px}
+.at-card{padding:16px}
+.at-meta{font-size:12px;color:var(--mute);margin-bottom:10px}
+.at-q{font-size:17px;font-weight:600;line-height:1.45;margin-bottom:14px;white-space:pre-line}
+.at-o{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;margin-bottom:8px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:15px;line-height:1.4}
+.at-o b{flex:none;width:24px;height:24px;border-radius:99px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute)}
+.at-o span{flex:1;min-width:0;overflow-wrap:anywhere}
+.at-o:not(:disabled):active{transform:scale(.99)}
+.at-o.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,transparent)}
+.at-o.ok b{background:var(--ok);border-color:var(--ok);color:#fff}
+.at-o.no{border-color:var(--fail);background:color-mix(in srgb,var(--fail) 16%,transparent)}
+.at-o.no b{background:var(--fail);border-color:var(--fail);color:#fff}
+.at-o.dim{opacity:.55}
+.at-fb{text-align:center;font-weight:700;margin:4px 0 10px}
+.at-fb.ok{color:var(--ok)}.at-fb.no{color:var(--fail)}
+.at-next{width:100%;padding:14px}
+.at-skip{display:block;margin:0 auto}
+.at-wk{color:var(--fail);font-weight:600}
+.at-li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
+.at-li:last-child{border-bottom:0}
+.at-li span:first-child{flex:none;width:20px;text-align:center;color:var(--mute);font-weight:700}
+.at-li.done{color:var(--mute)}
+.at-rev{padding:8px 0;border-bottom:1px solid var(--line)}
+.at-rev:last-child{border-bottom:0}
+.at-rev .at-q{font-size:14px;margin-bottom:4px}
+.at-ans{font-size:13px;color:var(--ok);font-weight:600}
+.at-set{margin-bottom:12px}.at-set.off{opacity:.45}
+.at-row{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+.at-row span:last-child{color:var(--mute);white-space:nowrap}
+.at-row b{font-weight:600}
+.at-chr{padding:8px 14px;border-top:1px solid var(--line)}
+.at-chk{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:14px}
+.at-chk input{width:20px;height:20px;accent-color:var(--ok)}
+.at-chk i{color:var(--mute);font-style:normal;font-size:12px}
