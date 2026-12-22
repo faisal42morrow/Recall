@@ -111,7 +111,7 @@
     const a = Math.max(dn(from), dn(START)), b = Math.min(dn(to), dn(today));
     let sum = 0, n = 0;
     for (let d = a; d <= b; d++) {
-      const k = ds(d), p = dayPct(db[k]);
+      const k = ds(d), p = dayPct(db[k], k);
       if (k === skip || (k === today && p == null)) continue;
       sum += p == null ? 0 : p; n++;
     }
@@ -134,7 +134,7 @@
     // the day the warnings talk about: today if you already logged it, else yesterday (you log a day the next morning)
     const yk = ds(t - 1), tr = db[today];
     const ref = logged(tr) ? today : dn(yk) >= s0 && logged(db[yk]) ? yk : null;
-    const refScore = ref ? scoreDay(db[ref]) : null;
+    const refScore = ref ? scoreDay(db[ref], ref) : null;
     const last7 = { DS: 0, SO: 0, RE: 0, SB: 0, days: 0, study: 0, nfRed: 0, nmRed: 0, sleepLow: 0, practice: 0 };
     for (let d = Math.max(s0, t - 6); d <= t; d++) {
       const k = ds(d), rec = db[k];
@@ -147,16 +147,16 @@
       if (d < t && logged(rec)) { if (rec.nf === 0) last7.nfRed++; if (rec.nm === 0) last7.nmRed++; if (mv(rec, "S") < FLOOR.S.floor) last7.sleepLow++; }
     }
     let streak = 0;
-    for (let d = tr && logged(tr) && scoreDay(tr).pct >= 70 ? t : t - 1; d >= s0; d--) {
+    for (let d = tr && logged(tr) && scoreDay(tr, today).pct >= 70 ? t : t - 1; d >= s0; d--) {
       const k = ds(d); if (k === pend) continue;
-      const p = dayPct(db[k]); if (p != null && p >= 70) streak++; else break;
+      const p = dayPct(db[k], k); if (p != null && p >= 70) streak++; else break;
     }
     return {
-      today, past, ghost, pend, shouldFloor, shouldGood, actual, cls, ref, refScore, todayScore: tr ? scoreDay(tr) : null, last7, streak,
+      today, past, ghost, pend, shouldFloor, shouldGood, actual, cls, ref, refScore, todayScore: tr ? scoreDay(tr, today) : null, last7, streak,
       avg3: past ? avg(db, ds(Math.max(s0, t - 3)), ds(t - 1), today, pend) : null,
       week: avg(db, weekStart(today), today, today, pend), month: avg(db, today.slice(0, 8) + "01", today, today, pend),
     };
   }
-  const api = { dn, ds, START, SUBJECTS, CLASS_SUBJ, MAX_SUBJ, FLOOR, LEAKS, OTHER, isClassSubj, mainKey, tierOf, mv, logged, selfStudy, classMin, scoreDay, dayPct, avg, pendDay, PEND_HOUR, weekStart, stats };
+  const api = { dn, ds, START, SUBJECTS, CLASS_SUBJ, MAX_SUBJ, FLOOR, LEAKS, OTHER, isClassSubj, mainKey, tierOf, mv, logged, selfStudy, classMin, scoreDay, dayPct, avg, pendDay, PEND_HOUR, weekStart, stats, PRAYERS, PRAYER_START, habit, boosts };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackerScore = api;
 })(typeof window !== "undefined" ? window : globalThis);

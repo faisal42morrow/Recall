@@ -15,7 +15,7 @@
   const MULT = [1, 0.8, 0.65, 0.5];         // later revisions are quicker than the first one
   const STAR_EXTRA = 1.25;                  // starred topics get a bit more time
   // pages = whole book incl. room for amendments (362 pages + ~10%); mpp = minutes to re-read one page (null = use the per-topic estimates)
-  const DEFAULTS = { budget: 60, exam: "2027-05-01", learnBy: "2027-02-28", fullRev: 21, pages: 400, mpp: null };
+  const DEFAULTS = { budget: 60, exam: "2027-05-03", learnBy: "2027-02-28", fullRev: 21, pages: 400, mpp: null };
   let SCALE = 1;  // global speed factor applied to every topic's minutes (set from the "minutes per page" setting)
   const setScale = (x) => { SCALE = x > 0 ? x : 1; };
 
