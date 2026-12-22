@@ -144,24 +144,47 @@
       (pc.st === "over" ? '<div class="ad-note" style="margin-top:6px">At this speed the batch will not be done in time. Add time to AFM now: every skipped hour is added to the days after.</div>' : "");
   }
 
+  // ---------- lecture timings and the IDT Sunday plan
+  const SPEED = "recall:afm:speed", speed = () => +lsGet(SPEED) || 1;
+  const clock = (m) => { m = (m + 1440) % 1440; return ((Math.floor(m / 60) % 12) || 12) + ":" + pad(m % 60) + (m < 720 ? " AM" : " PM"); };
+  const slotsNow = () => { const p = getPlan(); return P.slots(p.left, p.doneToday.length, speed()); };
+  function timingHtml() {
+    const s = slotsNow();
+    if (!s.length) return "";
+    return '<div class="ad-card"><div class="ad-h">Lecture timings today</div><table class="ad-up">' + s.map((x) => "<tr><td>" + x.name + " · Ch " + x.lec.ch.n + " " + esc(title(x.lec)) + " (" + dur(x.run) + (x.brk ? " + 30m Isha and dinner" : "") + ")</td><td><b>" + clock(x.start) + " – " + clock(x.end) + "</b></td></tr>").join("") +
+      '</table><div class="ad-form" style="grid-template-columns:1fr"><label>Playback speed<select data-speed>' + [1, 1.25, 1.5, 1.75, 2].map((v) => '<option value="' + v + '"' + (v === speed() ? " selected" : "") + ">" + v + "x</option>").join("") + "</select></label></div></div>";
+  }
+  const IDT = [["2026-12-27", "GST Ch 1–4, Ch 5 first 7 pages"], ["2027-01-03", "Rest of Ch 5, Ch 6 up to page 57 of 64"], ["2027-01-10", "Rest of Ch 6, Ch 7–10"], ["2027-01-17", "Ch 11–14, Ch 15 first 6 pages"], ["2027-01-24", "Rest of Ch 15, Ch 16–22"], ["2027-01-31", "Ch 23–27"], ["2027-02-07", "Ch 28–31"], ["2027-02-14", "Ch 32, Customs 1–3"], ["2027-02-21", "Customs 4–6"], ["2027-02-28", "Customs 7–11 (with FTP)"]];
+  function idtHtml() {
+    if (window.Exam && !window.Exam.show("IDT")) return "";
+    const t = today(), ids = IDT.map((x, i) => ({ id: "idt-" + (i + 1), date: x[0], what: x[1] }));
+    const left = ids.filter((x) => !(DB.t[x.id] && DB.t[x.id].d));
+    const show = ids.filter((x) => (DB.t[x.id] && DB.t[x.id].d === t)).concat(left.slice(0, 1));
+    if (!show.length) return "";
+    return '<div class="ad-card"><div class="ad-h">IDT · Sunday plan (' + (ids.length - left.length) + " / " + ids.length + " done)</div>" + show.map((x) => {
+      const on = !!(DB.t[x.id] && DB.t[x.id].d);
+      return '<div class="af-row' + (on ? " done" : "") + '"><input type="checkbox" data-idt="' + x.id + '" aria-label="IDT portion done"' + (on ? " checked" : "") + '><div class="af-main"><div class="af-t">' + esc(x.what) + '</div><div class="ad-m"><span>' + fmtD(x.date, true) + (!on && x.date < t ? " · overdue" : "") + "</span></div></div></div>";
+    }).join("") + '<div class="ad-note">Chartbook, SumArt and MCQs. Page counts are SumArt.</div></div>';
+  }
+
   // ---------- Today tab
   function renderToday() {
     const p = getPlan(), t = today();
     let h = '<div class="ad-card af-card"><div class="ad-h">AFM · today</div>';
-    if (!p.left.length) return h + '<div class="ad-big">All AFM lectures watched 🎉</div><div class="ad-note">Time to revise and practise.</div></div>';
+    if (!p.left.length) return h + '<div class="ad-big">All AFM lectures watched 🎉</div><div class="ad-note">Time to revise and practise.</div></div>' + idtHtml();
     const pc = paceOf(p);
     h += '<div class="ad-big">Target ' + dur(p.target) + '</div>' + bar(p.target ? p.doneMin / p.target : 1, p.doneMin >= p.target ? "full" : "") +
       '<div class="ad-note" style="margin-top:8px">Done today <b>' + dur(p.doneMin) + "</b> · " + (p.need > 0 ? "<b>" + dur(p.need) + "</b> to go" : "<b>target met</b>") +
       " · " + p.toDeadline + " days to " + fmtD(A.deadline) + " · " + dur(p.remaining) + " left in all</div>";
     h += paceLine(pc, p);
-    h += "</div>";
+    h += "</div>" + timingHtml();
     if (p.doneToday.length || p.queue.length) {
       h += '<div class="af-list">' + p.doneToday.map((l) => lecRow(byId[l.id], { ctx: 1 })).join("") + p.queue.map((l) => lecRow(byId[l.id], { ctx: 1 })).join("") + "</div>";
     }
     if (p.need <= 0 && p.next) {
       h += '<div class="ad-h" style="margin:14px 2px 6px">Get ahead (lowers tomorrow\'s target)</div><div class="af-list">' + lecRow(byId[p.next.id], { ctx: 1 }) + "</div>";
     }
-    return h + '<div class="ad-sync af-sync">' + esc(syncLine()) + "</div>";
+    return h + idtHtml() + '<div class="ad-sync af-sync">' + esc(syncLine()) + "</div>";
   }
 
   // ---------- Subjects › AFM
@@ -222,7 +245,9 @@
   }
   function onChange(e) {
     const t = e.target;
-    if (t.dataset.lec) toggle(t.dataset.lec, t.checked);
+    if (t.dataset.idt) setMany({ [t.dataset.idt]: t.checked ? today() : null }, t.checked ? "IDT portion done" : "Unticked");
+    else if (t.dataset.speed !== undefined) { lsSet(SPEED, t.value); render(); }
+    else if (t.dataset.lec) toggle(t.dataset.lec, t.checked);
     else if (t.dataset.catch !== undefined && t.value) { const v = t.value; t.value = ""; catchUp(v); }
   }
   [V, T].forEach((el) => { el.addEventListener("click", onClick); el.addEventListener("change", onChange); });
@@ -235,6 +260,6 @@
   let lastDay = today();
   setInterval(() => { const n = today(); if (n !== lastDay) { lastDay = n; render(); } }, 60000);
 
-  window.AfmUI = { show() { render(); syncAll(); }, render, queueCount: () => getPlan().queue.length };
+  window.AfmUI = { slots: () => slotsNow().map((x) => ({ name: x.name, start: x.start, end: x.end, label: "Ch " + x.lec.ch.n + " " + title(x.lec) })), upcoming: (days) => { const p = getPlan(), out = []; let i = 0; for (let d = 0; d < days; d++) { const done = d ? 0 : p.doneToday.length; const s = P.slots(p.left.slice(i), done, speed()); i += s.length; s.forEach((x) => out.push({ date: P.ds(P.dn(today()) + d), name: x.name, start: x.start, end: x.end, label: "Ch " + x.lec.ch.n + " " + title(x.lec) })); } return out; }, show() { render(); syncAll(); }, render, queueCount: () => getPlan().queue.length };
   syncAll();
 })();

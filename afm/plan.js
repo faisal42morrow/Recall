@@ -51,6 +51,17 @@
     const mins = real.filter((x) => dn(recs[x.id].d) >= from).reduce((s, x) => s + x.min, 0);
     return { avg: mins / days, days };
   }
-  const api = { plan, pace, daysLeft, dn, ds, HOLD };
+  // Two lectures a day: one ending 1:00 PM, one ending 11:30 PM. Evening starting before 8 PM gets 30 extra minutes
+  // for Isha and dinner. Times are minutes after midnight. left = unwatched lectures in order, done = ticked today.
+  function slots(left, done, speed) {
+    return [{ name: "Morning", end: 780 }, { name: "Evening", end: 1410 }].slice(done).map((s, i) => {
+      const lec = left[i]; if (!lec) return null;
+      const run = Math.ceil(lec.min / (speed || 1));
+      let start = s.end - run, brk = 0;
+      if (s.name === "Evening" && start < 1200) { brk = 30; start -= 30; }
+      return { name: s.name, lec, start, end: s.end, run, brk };
+    }).filter(Boolean);
+  }
+  const api = { slots, plan, pace, daysLeft, dn, ds, HOLD };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.AfmPlan = api;
 })(typeof window !== "undefined" ? window : globalThis);
