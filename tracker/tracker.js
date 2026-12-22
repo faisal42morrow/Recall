@@ -24,9 +24,11 @@
   if (["study", "log", "real"].indexOf(ui.sub) < 0) ui.sub = "real";
   const saveUi = () => lsSet(UI, JSON.stringify({ sub: ui.sub, other: ui.other }));
   const blank = (s) => ({ s: s || [], m: {}, nf: null, nm: null, ts: 0 });
-  const prevSubjects = (date) => { // suggestion for a new day: the subjects of the latest earlier day
-    const ks = Object.keys(DB.d).filter((k) => k < date && DB.d[k].s && DB.d[k].s.length).sort();
-    return ks.length ? DB.d[ks[ks.length - 1]].s.slice() : [];
+  const prevSubjects = (date) => { // a new day starts with AFM; IDT on Sundays till 28 Feb, else the last DT / FR used
+    if (new Date(S.dn(date) * 86400000).getUTCDay() === 0 && date <= "2027-02-28") return ["AFM", "IDT"];
+    const rev = (k) => (DB.d[k].s || []).find((x) => x === "DT" || x === "FR");
+    const k = Object.keys(DB.d).filter((d) => d < date && rev(d)).sort().pop();
+    return k ? ["AFM", rev(k)] : ["AFM"];
   };
   const yest = (t) => S.ds(S.dn(t) - 1);
   const needYest = (t) => S.dn(yest(t)) >= S.dn(S.START) && !S.logged(DB.d[yest(t)]);
@@ -144,6 +146,24 @@
   }
   const tierName = (p) => (p >= 90 ? "Locked in" : p >= 75 ? "Solid" : p >= 55 ? "Mediocre" : p >= 30 ? "Pathetic" : "Failing");
 
+  const TIMES = "recall:tracker:times";
+  function prayerHtml(rec) {
+    const tm = safe(lsGet(TIMES)), n = S.PRAYERS.filter((x) => S.mv(rec, x[0])).length;
+    return '<div class="ad-card"><div class="ad-h">Salah · ' + n + " / 5</div>" + S.PRAYERS.map((x) => '<div class="trk-row"><label class="trk-l"><b><input type="checkbox" data-pray="' + x[0] + '"' + (S.mv(rec, x[0]) ? " checked" : "") + "> " + x[1] + '</b></label><input type="time" aria-label="' + x[1] + ' time" data-ptime="' + x[0] + '" value="' + esc(tm[x[0]] || "") + '"></div>').join("") +
+      '<div class="ad-note" style="margin-top:8px">1 point each. Set your masjid times once; change them whenever they move.</div></div>';
+  }
+  function streakHtml(t) {
+    const pend = S.pendDay(DB.d, t, new Date().getHours());
+    return '<div class="ad-note" style="margin-top:8px">' + ["nf", "nm"].map((k) => { const h = S.habit(DB.d, k, t, pend); return "🔥 " + k.toUpperCase() + " streak <b>" + h.cur + "</b> (best " + h.best + ")"; }).join(" · ") + "</div>";
+  }
+  function boostHtml(st) {
+    if (!st.refScore) return "";
+    const list = S.boosts(st.refScore).slice(0, 6), now = st.refScore.pct;
+    if (!list.length) return "";
+    return '<div class="ad-card"><div class="ad-h">How to raise your score</div><div class="ad-note">' + (st.ref === st.today ? "Today so far" : "Yesterday") + ": <b>" + now + '%</b>. Easiest points first:</div><table class="ad-up">' +
+      list.map((b) => "<tr><td>" + esc(b.text) + "</td><td><b>+" + b.gain + "%</b></td></tr>").join("") + "</table></div>";
+  }
+
   function calHtml(date, t) {
     const ym = (ui.mon || date.slice(0, 7)), first = ym + "-01", n0 = S.dn(first);
     const dow = (new Date(n0 * 86400000).getUTCDay() + 6) % 7;
@@ -161,7 +181,7 @@
         const ds_ = ym + "-" + pad(day), rec = DB.d[ds_], isT = ds_ === t, before = ds_ < S.START, fut = ds_ > t;
         let cls = "off", txt = "";
         if (!before && !fut) {
-          const p = S.dayPct(rec);
+          const p = S.dayPct(rec, ds_);
           if (p == null) { const quiet = isT || ds_ === pend; cls = quiet ? "today" : "ghost"; txt = quiet ? "" : "0"; } else { cls = p >= 70 ? "c2" : p >= 40 ? "c1" : "c0"; txt = p; }
         }
         h += '<button class="trk-d ' + cls + (ds_ === date ? " sel" : "") + (isT ? " now" : "") + '" data-day="' + ds_ + '"' + (before || fut ? " disabled" : "") + '><span>' + day + "</span><em>" + txt + "</em></button>";
@@ -175,7 +195,7 @@
   function renderLog() {
     const t = today(); let date = ui.date;
     if (!date || date > t || date < S.START) date = ui.date = defDate(t);
-    const rec = recOf(date), sc = S.scoreDay(rec), subs = rec.s || [], isToday = date === t;
+    const rec = recOf(date), sc = S.scoreDay(rec, date), subs = rec.s || [], isToday = date === t;
     let h = '<div class="trk-dn"><button class="ghost" data-nav="-1"' + (date <= S.START ? " disabled" : "") + ' aria-label="Previous day">‹</button><div><b>' +
       fmtD(date, { weekday: "short", day: "numeric", month: "short" }) + "</b>" + (isToday ? "" : ' <button class="ad-link" data-nav="today">back to today</button>') + '</div><button class="ghost" data-nav="1"' + (isToday ? " disabled" : "") + ' aria-label="Next day">›</button></div>';
     if (date === yest(t)) h += '<div class="ad-note trk-ban">Logging <b>yesterday</b>. Today gets logged tomorrow morning, or tap › to log it live.</div>';
@@ -185,11 +205,11 @@
       '<div class="af-bar"><i style="width:' + (pc || 0) + '%"></i></div><div class="ad-note" style="margin-top:8px">Self-study <b>' + dur(sc.self) + "</b> (floor " + dur(S.FLOOR.P.floor) + ", good " + dur(S.FLOOR.P.good) + ")" +
       (sc.cls ? " · classes <b>" + dur(sc.cls) + "</b>" : "") + (sc.penalty ? ' · <b class="trk-neg">−' + sc.penalty + " pt for time-wasting</b>" : "") + "</div></div>";
     // subjects of the day
-    h += '<div class="ad-card"><div class="ad-h">Today\'s subjects · Audit + up to ' + S.MAX_SUBJ + '</div><div class="trk-chipsrow"><span class="trk-sj on fixed">Audit</span>' +
-      S.SUBJECTS.map((s) => '<button class="trk-sj' + (subs.indexOf(s) >= 0 ? " on" : "") + '" data-subj="' + s + '">' + s + "</button>").join("") + "</div></div>";
+    h += '<div class="ad-card"><div class="ad-h">Today\'s subjects · Audit + up to ' + S.MAX_SUBJ + '</div><div class="trk-chipsrow">' + (window.Exam.show("AAPE") ? '<span class="trk-sj on fixed">Audit</span>' : "") +
+      S.SUBJECTS.filter((s) => window.Exam.show(s)).map((s) => '<button class="trk-sj' + (subs.indexOf(s) >= 0 ? " on" : "") + '" data-subj="' + s + '">' + s + "</button>").join("") + "</div></div>";
     // study
-    h += '<div class="ad-card"><div class="ad-h">Study</div>' + durRow("AU", "Audit", date, rec, S.FLOOR.AU, { must: true });
-    subs.forEach((s) => {
+    h += '<div class="ad-card"><div class="ad-h">Study</div>' + (window.Exam.show("AAPE") ? durRow("AU", "Audit", date, rec, S.FLOOR.AU, { must: true }) : "");
+    subs.filter((s) => window.Exam.show(s)).forEach((s) => {
       h += '<div class="trk-sub">' + s + "</div>";
       const cs = S.isClassSubj(s);
       if (cs) h += durRow("C_" + s, "Class", date, rec, S.FLOOR.C, { must: true, att: true, hint: "Counts as attended from " + dur(S.FLOOR.C.floor) });
@@ -198,7 +218,7 @@
     if (!subs.length) h += '<div class="ad-note" style="margin-top:8px">Pick your subjects above to see their rows.</div>';
     h += "</div>";
     // body + checks
-    h += '<div class="ad-card"><div class="ad-h">Body and discipline</div>' + durRow("S", "Sleep", date, rec, S.FLOOR.S, { must: true }) + durRow("H", "Fresh Up", date, rec, S.FLOOR.H, { must: true }) + triRow("nf", "NF", rec) + triRow("nm", "NM", rec) + "</div>";
+    h += '<div class="ad-card"><div class="ad-h">Body and discipline</div>' + durRow("S", "Sleep", date, rec, S.FLOOR.S, { must: true }) + durRow("H", "Fresh Up", date, rec, S.FLOOR.H, { must: true }) + triRow("nf", "NF", rec) + triRow("nm", "NM", rec) + streakHtml(t) + "</div>" + prayerHtml(rec);
     // leaks
     h += '<div class="ad-card"><div class="ad-h">Time-wasters (log them honestly)</div>' + Object.keys(S.LEAKS).map((k) => durRow(k, S.LEAKS[k].name, date, rec, null, { leak: k })).join("") + "</div>";
     // other tally categories
@@ -220,7 +240,7 @@
       return P.plan(lecs, done, today(), A.deadline);
     } catch (e) { return null; }
   }
-  function examDate() { const c = safe(lsGet("recall:audit:v1")).cfg || {}; return /^\d{4}-\d{2}-\d{2}$/.test(c.exam || "") ? c.exam : "2027-05-01"; }
+  function examDate() { const c = safe(lsGet("recall:audit:v1")).cfg || {}; return /^\d{4}-\d{2}-\d{2}$/.test(c.exam || "") ? c.exam : window.Exam.FIRST; }
   function renderReal() {
     const t = today(), now = new Date(), st = S.stats(DB.d, t, now.getHours());
     const afmPlan = afmPlanNow(), exam = examDate();
@@ -231,7 +251,8 @@
     let h = '<div class="trk-hero l' + v.lvl + '"><div class="ad-h">Reality check</div><div class="trk-verdict">' + esc(v.big) + '</div><div class="trk-vs">' + esc(v.sub) + "</div></div>";
     // numbers
     const big = (n, l, s) => '<div class="trk-num"><b>' + n + "</b><span>" + l + "</span><em>" + s + "</em></div>";
-    h += '<div class="trk-nums">' + big(c.jan31, "days to 31 Jan", "AFM classes · DT and FR 1st revision") + big(c.feb28, "days to 28 Feb", "Audit first reading") + big(c.mar31, "days to 31 Mar", "this schedule ends") + big(c.exam, "days to exam", exam === "2027-05-01" ? "placeholder, set real date in Audit › Forecast" : fmtD(exam)) + "</div>";
+    h += '<div class="trk-nums">' + big(c.jan31, "days to 31 Jan", "AFM classes · DT and FR 1st revision") + big(c.feb28, "days to 28 Feb", "Audit first reading") + big(c.mar31, "days to 31 Mar", "this schedule ends") + big(c.exam, "days to exam", fmtD(exam)) + "</div>";
+    h += boostHtml(st) + '<div class="ad-card">' + streakHtml(t) + "</div>";
     // hours
     const should = st.shouldFloor, actual = st.actual, goodS = st.shouldGood, mx = Math.max(goodS, actual, 1);
     h += '<div class="ad-card"><div class="ad-h">Self-study hours since ' + fmtD(S.START) + "</div>";
@@ -297,6 +318,8 @@
   });
   L.addEventListener("change", (e) => {
     const t = e.target;
+    if (t.dataset.pray) { setMin(sel(), t.dataset.pray, t.checked ? 1 : 0); return; }
+    if (t.dataset.ptime) { const tm = safe(lsGet(TIMES)); tm[t.dataset.ptime] = t.value; lsSet(TIMES, JSON.stringify(tm)); return; }
     if (t.dataset.att) { const k = t.dataset.att, date = sel(); setMin(date, k, t.checked ? Math.max(S.mv(recOf(date), k), 120) : 0); }
   });
   let toastEl, toastT;
