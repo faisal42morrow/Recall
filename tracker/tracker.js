@@ -146,11 +146,10 @@
   }
   const tierName = (p) => (p >= 90 ? "Locked in" : p >= 75 ? "Solid" : p >= 55 ? "Mediocre" : p >= 30 ? "Pathetic" : "Failing");
 
-  const TIMES = "recall:tracker:times";
-  function prayerHtml(rec) {
-    const tm = safe(lsGet(TIMES)), n = S.PRAYERS.filter((x) => S.mv(rec, x[0])).length;
-    return '<div class="ad-card"><div class="ad-h">Salah · ' + n + " / 5</div>" + S.PRAYERS.map((x) => '<div class="trk-row"><label class="trk-l"><b><input type="checkbox" data-pray="' + x[0] + '"' + (S.mv(rec, x[0]) ? " checked" : "") + "> " + x[1] + '</b></label><input type="time" aria-label="' + x[1] + ' time" data-ptime="' + x[0] + '" value="' + esc(tm[x[0]] || "") + '"></div>').join("") +
-      '<div class="ad-note" style="margin-top:8px">1 point each. Set your masjid times once; change them whenever they move.</div></div>';
+  function prayerHtml(date, rec) {
+    const n = S.PRAYERS.filter((x) => S.mv(rec, x[0])).length;
+    return '<div class="ad-card"><div class="ad-h">Salah · ' + n + " / 5</div>" + S.PRAYERS.map((x) => '<div class="trk-row"><label class="trk-l"><b><input type="checkbox" data-pray="' + x[0] + '"' + (S.mv(rec, x[0]) ? " checked" : "") + "> " + x[1] + "</b></label></div>").join("") +
+      durRow("SA", "Total Salah time", date, rec, null, { hint: "1 point per prayer ticked; time is not scored" }) + "</div>";
   }
   function streakHtml(t) {
     const pend = S.pendDay(DB.d, t, new Date().getHours());
@@ -218,12 +217,12 @@
     if (!subs.length) h += '<div class="ad-note" style="margin-top:8px">Pick your subjects above to see their rows.</div>';
     h += "</div>";
     // body + checks
-    h += '<div class="ad-card"><div class="ad-h">Body and discipline</div>' + durRow("S", "Sleep", date, rec, S.FLOOR.S, { must: true }) + durRow("H", "Fresh Up", date, rec, S.FLOOR.H, { must: true }) + triRow("nf", "NF", rec) + triRow("nm", "NM", rec) + streakHtml(t) + "</div>" + prayerHtml(rec);
+    h += '<div class="ad-card"><div class="ad-h">Body and discipline</div>' + durRow("S", "Sleep", date, rec, S.FLOOR.S, { must: true }) + durRow("H", "Fresh Up", date, rec, S.FLOOR.H, { must: true }) + triRow("nf", "NF", rec) + triRow("nm", "NM", rec) + streakHtml(t) + "</div>" + prayerHtml(date, rec);
     // leaks
     h += '<div class="ad-card"><div class="ad-h">Time-wasters (log them honestly)</div>' + Object.keys(S.LEAKS).map((k) => durRow(k, S.LEAKS[k].name, date, rec, null, { leak: k })).join("") + "</div>";
     // other tally categories
     h += '<div class="ad-card"><button class="ad-chh trk-oth" data-other="1" aria-expanded="' + !!ui.other + '"><span class="ad-chev">' + (ui.other ? "▾" : "▸") + '</span><b>Other Tally categories</b><span class="ad-sum">optional, not scored</span></button>' +
-      (ui.other ? Object.keys(S.OTHER).map((k) => durRow(k, S.OTHER[k], date, rec, null, { hint: "" })).join("") : "") + "</div>";
+      (ui.other ? Object.keys(S.OTHER).filter((k) => k !== "SA").map((k) => durRow(k, S.OTHER[k], date, rec, null, { hint: "" })).join("") : "") + "</div>";
     h += calHtml(date, t) + '<div class="ad-sync trk-sync">' + esc(syncLine()) + "</div>";
     L.innerHTML = h;
   }
@@ -319,7 +318,6 @@
   L.addEventListener("change", (e) => {
     const t = e.target;
     if (t.dataset.pray) { setMin(sel(), t.dataset.pray, t.checked ? 1 : 0); return; }
-    if (t.dataset.ptime) { const tm = safe(lsGet(TIMES)); tm[t.dataset.ptime] = t.value; lsSet(TIMES, JSON.stringify(tm)); return; }
     if (t.dataset.att) { const k = t.dataset.att, date = sel(); setMin(date, k, t.checked ? Math.max(S.mv(recOf(date), k), 120) : 0); }
   });
   let toastEl, toastT;
