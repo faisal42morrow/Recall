@@ -51,16 +51,32 @@
     const mins = real.filter((x) => dn(recs[x.id].d) >= from).reduce((s, x) => s + x.min, 0);
     return { avg: mins / days, days };
   }
-  // Two lectures a day: one ending 1:00 PM, one ending 11:30 PM. Evening starting before 8 PM gets 30 extra minutes
-  // for Isha and dinner. Times are minutes after midnight. left = unwatched lectures in order, done = ticked today.
-  function slots(left, done, speed) {
-    return [{ name: "Morning", end: 780 }, { name: "Evening", end: 1410 }].slice(done).map((s, i) => {
-      const lec = left[i]; if (!lec) return null;
-      const run = Math.ceil(lec.min / (speed || 1));
-      let start = s.end - run, brk = 0;
-      if (s.name === "Evening" && start < 1200) { brk = 30; start -= 30; }
-      return { name: s.name, lec, start, end: s.end, run, brk };
-    }).filter(Boolean);
+  // The day's lectures in two sessions: one ending 1:00 PM, one ending 11:30 PM. A lecture is never cut across
+  // sessions, and its parts (5A, 5B, 5C) count as one lecture. The order is kept and the split is the one that
+  // makes the two sessions closest in length (a tie puts the longer one in the morning). An evening starting
+  // before 8 PM gets 30 extra minutes for Isha and dinner. Times are minutes after midnight.
+  function slots(day, speed) {
+    const groups = [];
+    let last = null;
+    day.forEach((x) => {
+      const n = /^(\d+-\d+)[A-Z]?$/.exec(x.id), key = n ? n[1] : x.id;
+      if (key !== last) { groups.push([]); last = key; }
+      groups[groups.length - 1].push(x);
+    });
+    if (!groups.length) return [];
+    const run = (list) => Math.ceil(list.reduce((a, x) => a + x.min, 0) / (speed || 1));
+    let cut = groups.length, best = Infinity;
+    for (let i = 1; i < groups.length; i++) {
+      const a = run([].concat(...groups.slice(0, i))), b = run([].concat(...groups.slice(i))), gap = Math.abs(a - b);
+      if (gap < best || (gap === best && a >= b)) { best = gap; cut = i; }
+    }
+    return [{ name: "Morning", end: 780, g: groups.slice(0, cut) }, { name: "Evening", end: 1410, g: groups.slice(cut) }]
+      .filter((s) => s.g.length).map((s) => {
+        const lecs = [].concat(...s.g), r = run(lecs);
+        let start = s.end - r, brk = 0;
+        if (s.name === "Evening" && start < 1200) { brk = 30; start -= 30; }
+        return { name: s.name, lecs, start, end: s.end, run: r, brk };
+      });
   }
   const api = { slots, plan, pace, daysLeft, dn, ds, HOLD };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.AfmPlan = api;
