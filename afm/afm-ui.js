@@ -147,12 +147,24 @@
   // ---------- lecture timings and the IDT Sunday plan
   const SPEED = "recall:afm:speed", speed = () => +lsGet(SPEED) || 1;
   const clock = (m) => { m = (m + 1440) % 1440; return ((Math.floor(m / 60) % 12) || 12) + ":" + pad(m % 60) + (m < 720 ? " AM" : " PM"); };
-  const slotsNow = () => { const p = getPlan(); return P.slots(p.left, p.doneToday.length, speed()); };
+  // today's set = already ticked today + still queued, so the split stays put as lectures are ticked
+  const daySet = (p) => p.doneToday.concat(p.queue).sort((a, b) => lecs.indexOf(byId[a.id]) - lecs.indexOf(byId[b.id]));
+  const names = (list) => list.map((x) => { const l = byId[x.id]; return "Ch " + l.ch.n + " " + title(l); }).join(", ");
+  const slotsNow = () => P.slots(daySet(getPlan()), speed());
+  const allDone = (s) => s.lecs.every((x) => DB.t[x.id] && DB.t[x.id].d);
   function timingHtml() {
     const s = slotsNow();
     if (!s.length) return "";
-    return '<div class="ad-card"><div class="ad-h">Lecture timings today</div><table class="ad-up">' + s.map((x) => "<tr><td>" + x.name + " · Ch " + x.lec.ch.n + " " + esc(title(x.lec)) + " (" + dur(x.run) + (x.brk ? " + 30m Isha and dinner" : "") + ")</td><td><b>" + clock(x.start) + " – " + clock(x.end) + "</b></td></tr>").join("") +
-      '</table><div class="ad-form" style="grid-template-columns:1fr"><label>Playback speed<select data-speed>' + [1, 1.25, 1.5, 1.75, 2].map((v) => '<option value="' + v + '"' + (v === speed() ? " selected" : "") + ">" + v + "x</option>").join("") + "</select></label></div></div>";
+    const am = s.find((x) => x.name === "Morning"), pm = s.find((x) => x.name === "Evening");
+    const row = (a, b) => "<tr><td>" + a + "</td><td><b>" + b + "</b></td></tr>";
+    let rows = am ? row("Audit", "wake up – " + clock(am.start)) : "";
+    s.forEach((x) => {
+      if (x === pm && am) rows += pm.start > am.end ? row("Zohr, then FR / DT", clock(am.end) + " – " + clock(pm.start)) : "";
+      rows += row((allDone(x) ? "✓ " : "") + "<b>" + x.name + " lectures</b> · " + esc(names(x.lecs)) + " (" + dur(x.run) + (x.brk ? " + 30m Isha and dinner" : "") + ")", clock(x.start) + " – " + clock(x.end));
+    });
+    const tight = am && pm && pm.start <= am.end ? '<div class="ad-note">The two sessions overlap, so there is no FR / DT time today. Try a faster playback speed.</div>' : "";
+    return '<div class="ad-card"><div class="ad-h">Lecture timings today</div><table class="ad-up">' + rows +
+      "</table>" + tight + '<div class="ad-form" style="grid-template-columns:1fr"><label>Playback speed<select data-speed>' + [1, 1.25, 1.5, 1.75, 2].map((v) => '<option value="' + v + '"' + (v === speed() ? " selected" : "") + ">" + v + "x</option>").join("") + "</select></label></div></div>";
   }
   const IDT = [["2026-12-27", "GST Ch 1–4, Ch 5 first 7 pages"], ["2027-01-03", "Rest of Ch 5, Ch 6 up to page 57 of 64"], ["2027-01-10", "Rest of Ch 6, Ch 7–10"], ["2027-01-17", "Ch 11–14, Ch 15 first 6 pages"], ["2027-01-24", "Rest of Ch 15, Ch 16–22"], ["2027-01-31", "Ch 23–27"], ["2027-02-07", "Ch 28–31"], ["2027-02-14", "Ch 32, Customs 1–3"], ["2027-02-21", "Customs 4–6"], ["2027-02-28", "Customs 7–11 (with FTP)"]];
   function idtHtml() {
@@ -260,6 +272,16 @@
   let lastDay = today();
   setInterval(() => { const n = today(); if (n !== lastDay) { lastDay = n; render(); } }, 60000);
 
-  window.AfmUI = { slots: () => slotsNow().map((x) => ({ name: x.name, start: x.start, end: x.end, label: "Ch " + x.lec.ch.n + " " + title(x.lec) })), upcoming: (days) => { const p = getPlan(), out = []; let i = 0; for (let d = 0; d < days; d++) { const done = d ? 0 : p.doneToday.length; const s = P.slots(p.left.slice(i), done, speed()); i += s.length; s.forEach((x) => out.push({ date: P.ds(P.dn(today()) + d), name: x.name, start: x.start, end: x.end, label: "Ch " + x.lec.ch.n + " " + title(x.lec) })); } return out; }, show() { render(); syncAll(); }, render, queueCount: () => getPlan().queue.length };
+  // future days are simulated: assume each day's set gets watched, then plan the next one
+  function upcoming(days) {
+    const done = doneMap(), out = [];
+    for (let d = 0; d < days; d++) {
+      const date = P.ds(P.dn(today()) + d), p = P.plan(lecs, done, date, A.deadline);
+      P.slots(daySet(p), speed()).forEach((s) => out.push({ date, name: s.name, start: s.start, end: s.end, label: names(s.lecs) }));
+      p.queue.forEach((x) => (done[x.id] = date));
+    }
+    return out;
+  }
+  window.AfmUI = { slots: () => slotsNow().filter((s) => !allDone(s)).map((s) => ({ name: s.name, start: s.start, end: s.end, label: names(s.lecs) })), upcoming, show() { render(); syncAll(); }, render, queueCount: () => getPlan().queue.length };
   syncAll();
 })();
