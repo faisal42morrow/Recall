@@ -2,19 +2,21 @@
 (function (root) {
   "use strict";
   const LIST = [["FR", "2027-05-03"], ["AFM", "2027-05-05"], ["AAPE", "2027-05-07"], ["DT", "2027-05-09"], ["IDT", "2027-05-11"], ["IBS", "2027-05-13"]];
+  const FR_FROM = "2027-04-27"; // the 6 days before the first paper (FR, the longest subject) are FR only
   // the one subject to show at this moment, null = show all, "" = exams over
   function only(now) {
     let i = -1;
     LIST.forEach((x, n) => { if (now >= new Date(x[1] + "T15:00:00")) i = n; });
-    return i < 0 ? null : LIST[i + 1] ? LIST[i + 1][0] : "";
+    return i < 0 ? (now >= new Date(FR_FROM + "T00:00:00") ? "FR" : null) : LIST[i + 1] ? LIST[i + 1][0] : "";
   }
   const show = (s, now) => { const o = only(now || new Date()); return o === null || o === s; };
   // for scoring: is Audit still expected on this date?
-  const auditOn = (date) => !date || date < LIST[0][1] || (date >= LIST[1][1] && date <= LIST[2][1]);
-  const api = { LIST, FIRST: LIST[0][1], only, show, auditOn };
+  const auditOn = (date) => !date || date < FR_FROM || (date >= LIST[1][1] && date <= LIST[2][1]);
+  const api = { LIST, FIRST: LIST[0][1], FR_FROM, only, show, auditOn };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Exam = api;
   if (typeof document === "undefined") return;
   const DECK = { gst: "IDT", sa: "AAPE", indas: "FR" }, start = only(new Date());
+  if (root.Gate && !root.Gate.owner) return; // visitors always see every list
   if (start !== null) {
     const css = [];
     if (!show("AFM")) css.push("#todayAfm,#afmView,[data-subj-go=afm]");

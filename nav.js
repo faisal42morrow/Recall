@@ -57,5 +57,9 @@
   }, true);
 
   window.Hub = { badge, open };
-  open("today"); // the site opens on Today
+  if (window.Gate && !window.Gate.owner) { // visitor: just two tabs, Practice and Browse
+    const sw = $("practiceSwitch"); sw.className = "tabs";
+    $("tabTest").textContent = "Practice"; $("tabBrowse").textContent = "Browse";
+    leave();
+  } else open("today"); // the site opens on Today
 })();

@@ -17,6 +17,8 @@ Progress is stored per question; the newest answer always wins, so devices never
 Tap **✎ Enable edit** (top right) and enter your sync key. The key is checked by the server (`api/edits.js`), so it can't be bypassed in the browser. Then tap ✎ on any Browse row (or ✎ Edit during a test) to change the label, page numbers or Topic. Edits are stored in the same Redis as your progress (no new setup) and are applied on top of `decks/*.js` on every device that has sync on. "Reset to original" removes an edit.
 
 ## Today and Subjects tabs
+Only shown on devices with a verified sync key (`gate.js`); visitors get Practice and Browse. Evening lectures end 7h15 before the next sunrise (45 min wake lead + 6 h sleep + 30 min buffer). IDT checklists (`afm/idt.js`) show on Sundays. 27 Apr to 2 May is FR only (`tracker/exam.js`).
+
 **Today** (first tab) shows the AFM target for the day plus the Audit revisions due. **Subjects** holds **Audit** and **AFM**.
 
 AFM: every video file is its own tick (`afm/afm.js`, generated from the schedule sheet; edit a lecture's `min` there if a length is wrong). The daily target is recomputed from what is still unwatched and the days left (`afm/plan.js`), so ticking ahead or skipping a day just moves the later targets. Progress syncs through `api/afm.js` (own Redis hash, same `SYNC_KEY`).

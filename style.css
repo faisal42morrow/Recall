@@ -92,3 +92,6 @@ td.sec .sub{font-size:11px;color:var(--mute);font-weight:500}
 .bar select{max-width:100%}
 
 .hbtns{display:flex;gap:6px}
+
+/* visitors without a sync key: only Practice and Browse */
+html.guest nav.tabs,html.guest .hub{display:none!important}

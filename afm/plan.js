@@ -51,11 +51,17 @@
     const mins = real.filter((x) => dn(recs[x.id].d) >= from).reduce((s, x) => s + x.min, 0);
     return { avg: mins / days, days };
   }
-  // The day's lectures in two sessions: one ending 1:00 PM, one ending 11:30 PM. A lecture is never cut across
+  // Sleep is fixed backwards from the next sunrise (minutes after midnight): wake 45 min before it, 6 h of sleep before
+  // that, and the evening lectures finish 30 min before sleep. sleep / end are on the evening before.
+  function night(sunrise) {
+    const wake = sunrise - 45, sleep = wake - 360 + 1440;
+    return { wake, sleep, end: sleep - 30 };
+  }
+  // The day's lectures in two sessions: one ending 1:00 PM, one ending at eveningEnd. A lecture is never cut across
   // sessions, and its parts (5A, 5B, 5C) count as one lecture. The order is kept and the split is the one that
   // makes the two sessions closest in length (a tie puts the longer one in the morning). An evening starting
   // before 8 PM gets 30 extra minutes for Isha and dinner. Times are minutes after midnight.
-  function slots(day, speed) {
+  function slots(day, speed, eveningEnd) {
     const groups = [];
     let last = null;
     day.forEach((x) => {
@@ -70,7 +76,7 @@
       const a = run([].concat(...groups.slice(0, i))), b = run([].concat(...groups.slice(i))), gap = Math.abs(a - b);
       if (gap < best || (gap === best && a >= b)) { best = gap; cut = i; }
     }
-    return [{ name: "Morning", end: 780, g: groups.slice(0, cut) }, { name: "Evening", end: 1410, g: groups.slice(cut) }]
+    return [{ name: "Morning", end: 780, g: groups.slice(0, cut) }, { name: "Evening", end: eveningEnd || 1410, g: groups.slice(cut) }]
       .filter((s) => s.g.length).map((s) => {
         const lecs = [].concat(...s.g), r = run(lecs);
         let start = s.end - r, brk = 0;
@@ -78,6 +84,6 @@
         return { name: s.name, lecs, start, end: s.end, run: r, brk };
       });
   }
-  const api = { slots, plan, pace, daysLeft, dn, ds, HOLD };
+  const api = { night, slots, plan, pace, daysLeft, dn, ds, HOLD };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.AfmPlan = api;
 })(typeof window !== "undefined" ? window : globalThis);

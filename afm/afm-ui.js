@@ -150,33 +150,39 @@
   // today's set = already ticked today + still queued, so the split stays put as lectures are ticked
   const daySet = (p) => p.doneToday.concat(p.queue).sort((a, b) => lecs.indexOf(byId[a.id]) - lecs.indexOf(byId[b.id]));
   const names = (list) => list.map((x) => { const l = byId[x.id]; return "Ch " + l.ch.n + " " + title(l); }).join(", ");
-  const slotsNow = () => P.slots(daySet(getPlan()), speed());
+  // the evening session on a date is set by the NEXT morning's sunrise
+  const nightAfter = (date) => { const sun = window.Sun && window.Sun.get(P.ds(P.dn(date) + 1)); return sun ? Object.assign({ exact: sun.exact }, P.night(sun.min)) : null; };
+  const slotsFor = (day, date) => { const n = nightAfter(date); return P.slots(day, speed(), n && n.end); };
+  const slotsNow = () => slotsFor(daySet(getPlan()), today());
   const allDone = (s) => s.lecs.every((x) => DB.t[x.id] && DB.t[x.id].d);
   function timingHtml() {
     const s = slotsNow();
     if (!s.length) return "";
+    const t = today(), sun = window.Sun && window.Sun.get(t), night = nightAfter(t);
+    const wake = sun ? P.night(sun.min).wake : null;
     const am = s.find((x) => x.name === "Morning"), pm = s.find((x) => x.name === "Evening");
     const row = (a, b) => "<tr><td>" + a + "</td><td><b>" + b + "</b></td></tr>";
-    let rows = am ? row("Audit", "wake up – " + clock(am.start)) : "";
+    let rows = (wake != null ? row("Wake up", clock(wake)) : "") + (am && !(wake != null && am.start <= wake) ? row("Audit", (wake != null ? clock(wake) : "wake up") + " – " + clock(am.start)) : "");
     s.forEach((x) => {
       if (x === pm && am) rows += pm.start > am.end ? row("Zohr, then FR / DT", clock(am.end) + " – " + clock(pm.start)) : "";
       rows += row((allDone(x) ? "✓ " : "") + "<b>" + x.name + " lectures</b> · " + esc(names(x.lecs)) + " (" + dur(x.run) + (x.brk ? " + 30m Isha and dinner" : "") + ")", clock(x.start) + " – " + clock(x.end));
     });
     const tight = am && pm && pm.start <= am.end ? '<div class="ad-note">The two sessions overlap, so there is no FR / DT time today. Try a faster playback speed.</div>' : "";
+    const early = am && wake != null && am.start < wake ? '<div class="ad-note">The morning session would have to start ' + dur(wake - am.start) + " before you wake up. It will run past 1:00 PM, or try a faster playback speed.</div>" : "";
+    if (night) rows += row("<b>Sleep</b> (6h)", clock(night.sleep));
+    const note = !night ? "Sunrise time not loaded yet, so the evening is shown ending 11:30 PM." : !night.exact ? "Using a nearby day\'s sunrise until today\'s loads." : "";
     return '<div class="ad-card"><div class="ad-h">Lecture timings today</div><table class="ad-up">' + rows +
-      "</table>" + tight + '<div class="ad-form" style="grid-template-columns:1fr"><label>Playback speed<select data-speed>' + [1, 1.25, 1.5, 1.75, 2].map((v) => '<option value="' + v + '"' + (v === speed() ? " selected" : "") + ">" + v + "x</option>").join("") + "</select></label></div></div>";
+      "</table>" + tight + early + (note ? '<div class="ad-note">' + note + "</div>" : "") + '<div class="ad-form" style="grid-template-columns:1fr"><label>Playback speed<select data-speed>' + [1, 1.25, 1.5, 1.75, 2].map((v) => '<option value="' + v + '"' + (v === speed() ? " selected" : "") + ">" + v + "x</option>").join("") + "</select></label></div></div>";
   }
-  const IDT = [["2026-12-27", "GST Ch 1–4, Ch 5 first 7 pages"], ["2027-01-03", "Rest of Ch 5, Ch 6 up to page 57 of 64"], ["2027-01-10", "Rest of Ch 6, Ch 7–10"], ["2027-01-17", "Ch 11–14, Ch 15 first 6 pages"], ["2027-01-24", "Rest of Ch 15, Ch 16–22"], ["2027-01-31", "Ch 23–27"], ["2027-02-07", "Ch 28–31"], ["2027-02-14", "Ch 32, Customs 1–3"], ["2027-02-21", "Customs 4–6"], ["2027-02-28", "Customs 7–11 (with FTP)"]];
   function idtHtml() {
-    if (window.Exam && !window.Exam.show("IDT")) return "";
-    const t = today(), ids = IDT.map((x, i) => ({ id: "idt-" + (i + 1), date: x[0], what: x[1] }));
-    const left = ids.filter((x) => !(DB.t[x.id] && DB.t[x.id].d));
-    const show = ids.filter((x) => (DB.t[x.id] && DB.t[x.id].d === t)).concat(left.slice(0, 1));
-    if (!show.length) return "";
-    return '<div class="ad-card"><div class="ad-h">IDT · Sunday plan (' + (ids.length - left.length) + " / " + ids.length + " done)</div>" + show.map((x) => {
-      const on = !!(DB.t[x.id] && DB.t[x.id].d);
-      return '<div class="af-row' + (on ? " done" : "") + '"><input type="checkbox" data-idt="' + x.id + '" aria-label="IDT portion done"' + (on ? " checked" : "") + '><div class="af-main"><div class="af-t">' + esc(x.what) + '</div><div class="ad-m"><span>' + fmtD(x.date, true) + (!on && x.date < t ? " · overdue" : "") + "</span></div></div></div>";
-    }).join("") + '<div class="ad-note">Chartbook, SumArt and MCQs. Page counts are SumArt.</div></div>';
+    const I = window.IdtPlan, t = today();
+    if (!I || !I.isSunday(t) || (window.Exam && !window.Exam.show("IDT"))) return "";
+    const p = I.plan(DB.t, t);
+    if (!p.list.length) return "";
+    return '<div class="ad-card"><div class="ad-h">IDT · this Sunday (' + p.done + " / " + p.total + " parts done overall)</div>" + p.list.map((x) => {
+      const on = !!I.doneOn(DB.t, x);
+      return '<div class="af-row' + (on ? " done" : "") + '"><input type="checkbox" data-idt="' + x.id + '" aria-label="' + esc(x.what) + ' done"' + (on ? " checked" : "") + '><div class="af-main"><div class="af-t">' + esc(x.what) + '</div><div class="ad-m"><span>' + (!on && x.date < t ? "carried over from " + fmtD(x.date) : "planned " + fmtD(x.date)) + "</span></div></div></div>";
+    }).join("") + '<div class="ad-note">Chartbook, SumArt and MCQs. Page counts are SumArt. Whatever you miss is spread over the Sundays left till 28 Feb.</div></div>';
   }
 
   // ---------- Today tab
@@ -277,11 +283,12 @@
     const done = doneMap(), out = [];
     for (let d = 0; d < days; d++) {
       const date = P.ds(P.dn(today()) + d), p = P.plan(lecs, done, date, A.deadline);
-      P.slots(daySet(p), speed()).forEach((s) => out.push({ date, name: s.name, start: s.start, end: s.end, label: names(s.lecs) }));
+      slotsFor(daySet(p), date).forEach((s) => out.push({ date, name: s.name, start: s.start, end: s.end, label: names(s.lecs) }));
       p.queue.forEach((x) => (done[x.id] = date));
     }
     return out;
   }
   window.AfmUI = { slots: () => slotsNow().filter((s) => !allDone(s)).map((s) => ({ name: s.name, start: s.start, end: s.end, label: names(s.lecs) })), upcoming, show() { render(); syncAll(); }, render, queueCount: () => getPlan().queue.length };
+  if (window.Sun) { window.Sun.onLoad(render); for (let d = 0; d <= 8; d++) window.Sun.get(P.ds(P.dn(today()) + d)); }
   syncAll();
 })();
