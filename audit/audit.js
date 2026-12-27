@@ -91,6 +91,7 @@
         } else if (k.indexOf("kw:") === 0) {
           const id = k.slice(3);
           if (!DB.kw[id] || (r.ts || 0) > (DB.kw[id].ts || 0)) { DB.kw[id] = r; changed = true; }
+        } else if (lostHistory(r, DB.t[k])) { DB.t[k] = r; pend.delete(k); changed = true;
         } else if (lostHistory(DB.t[k], r)) { put(k, Object.assign({}, DB.t[k], { ts: Date.now() })); changed = true; // repair: send our fuller history back
         } else if (!DB.t[k] || (r.ts || 0) > (DB.t[k].ts || 0)) { DB.t[k] = r; changed = true; }
       });
@@ -182,10 +183,10 @@
     if (checked) {
       const n = P.learn(tp, today(), items(), cfg(), today());
       put(id, n); commit(); render(); updateBadge();
-      toast(n.due ? "First revision: " + fmtD(n.due, true) : "Done", () => (prev ? restore(id, prev) : (put(id, blank()), commit(), render(), updateBadge())));
+      toast(n.due ? "First revision: " + fmtD(n.due, true) : "Done", () => (prev ? restore(id, prev) : (put(id, Object.assign(blank(), { u: 1 })), commit(), render(), updateBadge())));
     } else {
       if (prev && prev.l && prev.l.length && !confirm("Remove this topic's completion and its revision history?")) { render(); return; }
-      put(id, blank()); commit(); render(); updateBadge();
+      put(id, Object.assign(blank(), { u: 1 })); commit(); render(); updateBadge();
       if (prev && prev.d0) toast("Marked as not done", () => restore(id, prev));
     }
   }
@@ -195,12 +196,32 @@
     const d = v.trim();
     if (!isDate(d) || d > today()) { alert("Use today's or an earlier date, like " + today() + "."); return; }
     if (st.l.length && !confirm("Changing the date restarts this topic's revision schedule. Continue?")) return;
-    put(id, P.learn(tp, d, items(), cfg(), today())); commit(); render(); updateBadge();
+    put(id, Object.assign(P.learn(tp, d, items(), cfg(), today()), { u: 1 })); commit(); render(); updateBadge();
   }
   function respread() {
     const ch = P.respread(items(), cfg(), today()), ids = Object.keys(ch);
     ids.forEach((id) => put(id, ch[id])); if (ids.length) commit();
     render(); toast(ids.length ? ids.length + " upcoming revisions moved to lighter days" : "Already balanced, nothing to move");
+  }
+
+  // bring back topics that had more revisions in the server's daily copy; never removes anything newer
+  async function restoreBackup() {
+    if (!hasKey()) { toast("Set up sync first"); return; }
+    const day = prompt("Restore history as it was at the start of which day? (YYYY-MM-DD)", today());
+    if (day === null) return;
+    if (!isDate(day.trim())) { alert("Use a date like " + today() + "."); return; }
+    try {
+      const r = await fetch("/api/audit?backup=" + day.trim(), { headers: { "x-sync-key": lsGet(SK) || "" } });
+      if (!r.ok) throw new Error("http " + r.status);
+      const old = (await r.json()).items || {};
+      let n = 0;
+      Object.keys(old).forEach((id) => {
+        const b = old[id], cur = DB.t[id];
+        if (byId[id] && b && b.d0 && (!cur || !cur.d0 || (b.l || []).length > (cur.l || []).length)) { put(id, Object.assign({}, b, { u: 1, ts: Date.now() })); n++; }
+      });
+      commit(); settleNow(); render(); updateBadge();
+      toast(n ? n + " topics restored" : Object.keys(old).length ? "Nothing to restore: you already have as much or more" : "No backup for that day");
+    } catch (e) { toast("Could not reach the server"); }
   }
 
   // ---------- views
@@ -302,7 +323,7 @@
       '<label>Full-revision days before exam<input type="number" min="0" max="60" data-cfg="fullRev" value="' + c.fullRev + '"></label>' +
       '<label>Minutes to re-read one page<input type="number" min="0.5" max="30" step="0.5" data-cfg="mpp" value="' + (c.mpp == null ? defaultMpp.toFixed(1) : c.mpp) + '"></label></div>' +
       '<div class="ad-note" style="margin-top:8px">The exam date is a placeholder until you set the real Audit paper date. ' + defaultMpp.toFixed(1) + ' min/page is my starting estimate: time a real revision and set your own, and the forecast follows.</div>' +
-      '<div class="ad-btns"><button class="ghost" data-act="respread">Re-balance upcoming days</button><button class="ghost" data-act="export">Export backup</button><button class="ghost" data-act="import">Import backup</button><input type="file" id="adImport" accept="application/json" hidden></div></div>';
+      '<div class="ad-btns"><button class="ghost" data-act="respread">Re-balance upcoming days</button><button class="ghost" data-act="export">Export backup</button><button class="ghost" data-act="import">Import backup</button><button class="ghost" data-act="restore">Restore a server backup</button><input type="file" id="adImport" accept="application/json" hidden></div></div>';
     return h;
   }
 
@@ -343,6 +364,7 @@
       el.href = URL.createObjectURL(new Blob([JSON.stringify(DB)], { type: "application/json" }));
       el.download = "audit-progress-" + today() + ".json"; el.click();
     } else if (a === "import") $("adImport").click();
+    else if (a === "restore") restoreBackup();
   }
   const keepDraft = (e) => { if (e.target.dataset && e.target.dataset.kwt) kwDraft = e.target.value; };
   V.addEventListener("input", keepDraft); $("todayAudit").addEventListener("input", keepDraft);

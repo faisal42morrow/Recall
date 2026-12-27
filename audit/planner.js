@@ -114,7 +114,7 @@
       for (let d = t; d <= t + W && best < 0; d++) if ((load[d] || 0) + m <= cfg.budget || (load[d] || 0) <= min + 8) best = d;
       if (best < 0) best = t;
       load[best] = (load[best] || 0) + m;
-      out[tp.id] = Object.assign({}, st, { due: ds(best), ideal: ds(best), w: [ds(t), ds(t + W)], ov: st.ov || st.due, ts: (st.ts || 0) + 1 });
+      out[tp.id] = Object.assign({}, st, { u: 0, due: ds(best), ideal: ds(best), w: [ds(t), ds(t + W)], ov: st.ov || st.due, ts: (st.ts || 0) + 1 });
     });
     return out;
   }
@@ -138,7 +138,7 @@
         if (l < bl - 1e-9 || (Math.abs(l - bl) < 1e-9 && dist < bd)) { best = d; bl = l; bd = dist; }
       }
       load[best] = (load[best] || 0) + mins(tp, st.s);
-      if (ds(best) !== st.due) out[tp.id] = Object.assign({}, st, { due: ds(best), ts: (st.ts || 0) + 1 });
+      if (ds(best) !== st.due) out[tp.id] = Object.assign({}, st, { u: 0, due: ds(best), ts: (st.ts || 0) + 1 });
     });
     return out;
   }
