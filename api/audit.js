@@ -41,6 +41,23 @@ function clean(k, n) {
   };
 }
 
+// Second line of defence: whatever a device sends, revision history is not lost unless it was a deliberate action (u).
+function dropsHistory(e, n) {
+  if (!e || n.u || !e.d0) return false;
+  if (!n.d0) return true;
+  const have = e.l || [], last = have[have.length - 1];
+  return !!last && ((n.l || []).length < have.length || !n.l.some((x) => x[0] === last[0] && x[1] === last[1]));
+}
+
+// one copy of the whole Audit hash per day (India date), taken before that day's first write, kept 60 days
+const BAK = "recall:audit:bak:";
+async function snapshot() {
+  const key = BAK + new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  if (await redis(["EXISTS", key])) return;
+  const flat = (await redis(["HGETALL", HASH])) || [];
+  if (flat.length) await redis(["SET", key, JSON.stringify(flat), "NX", "EX", 5184000]);
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const want = process.env.SYNC_KEY;
@@ -49,7 +66,8 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === "GET") {
-      const flat = (await redis(["HGETALL", HASH])) || [];
+      const day = req.query && req.query.backup;
+      const flat = isDate(day) ? JSON.parse((await redis(["GET", BAK + day])) || "[]") : (await redis(["HGETALL", HASH])) || [];
       const items = {};
       for (let i = 0; i < flat.length; i += 2) items[flat[i]] = JSON.parse(flat[i + 1]);
       return res.status(200).json({ items });
@@ -60,12 +78,13 @@ module.exports = async (req, res) => {
       const items = (body && body.items) || {};
       const keys = Object.keys(items).slice(0, 1000);
       if (!keys.length) return res.status(200).json({ saved: 0 });
+      await snapshot();
       const existing = await redis(["HMGET", HASH, ...keys]);
       const sets = [];
       keys.forEach((k, i) => {
         const n = clean(k, items[k]);
         const e = existing[i] ? JSON.parse(existing[i]) : null;
-        if (n && (!e || n.ts > e.ts)) sets.push(k, JSON.stringify(n));
+        if (n && (!e || (n.ts > e.ts && !dropsHistory(e, n)))) sets.push(k, JSON.stringify(n));
       });
       if (sets.length) await redis(["HSET", HASH, ...sets]);
       return res.status(200).json({ saved: sets.length / 2 });
