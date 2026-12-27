@@ -92,6 +92,7 @@
     return n;
   }
 
+  // settle / respread stamp ts + 1, not the clock: a device with old data must never overwrite a newer revision
   // topics whose date has passed are NOT piled onto today: a big backlog is spread over the next few days
   function settle(items, cfg, today) {
     const t = dn(today), out = {}, load = {}, over = [];
@@ -113,7 +114,7 @@
       for (let d = t; d <= t + W && best < 0; d++) if ((load[d] || 0) + m <= cfg.budget || (load[d] || 0) <= min + 8) best = d;
       if (best < 0) best = t;
       load[best] = (load[best] || 0) + m;
-      out[tp.id] = Object.assign({}, st, { due: ds(best), ideal: ds(best), w: [ds(t), ds(t + W)], ov: st.ov || st.due, ts: Date.now() });
+      out[tp.id] = Object.assign({}, st, { due: ds(best), ideal: ds(best), w: [ds(t), ds(t + W)], ov: st.ov || st.due, ts: (st.ts || 0) + 1 });
     });
     return out;
   }
@@ -137,7 +138,7 @@
         if (l < bl - 1e-9 || (Math.abs(l - bl) < 1e-9 && dist < bd)) { best = d; bl = l; bd = dist; }
       }
       load[best] = (load[best] || 0) + mins(tp, st.s);
-      if (ds(best) !== st.due) out[tp.id] = Object.assign({}, st, { due: ds(best), ts: Date.now() });
+      if (ds(best) !== st.due) out[tp.id] = Object.assign({}, st, { due: ds(best), ts: (st.ts || 0) + 1 });
     });
     return out;
   }

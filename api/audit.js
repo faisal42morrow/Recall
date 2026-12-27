@@ -37,7 +37,7 @@ function clean(k, n) {
   return {
     d0: isDate(n.d0) ? n.d0 : null, s: num(n.s, 0, 99) || 0, last: isDate(n.last) ? n.last : null,
     due: isDate(n.due) ? n.due : null, ideal: isDate(n.ideal) ? n.ideal : null, w,
-    ov: isDate(n.ov) ? n.ov : null, fin: !!n.fin, l, ts: n.ts,
+    ov: isDate(n.ov) ? n.ov : null, fin: !!n.fin, l, ts: n.ts, ...(n.u ? { u: 1 } : {}), // u: written by Undo
   };
 }
 
