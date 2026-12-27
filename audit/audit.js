@@ -75,6 +75,9 @@
     flushing = false;
     if (ok && pend.size) flush();
   }
+  // the server copy is our copy with revisions missing (a device with old data overwrote it), and it was not an Undo
+  const lostHistory = (cur, r) => !!(cur && cur.d0 && !r.u && r.d0 === cur.d0 && (cur.l || []).length > (r.l || []).length &&
+    (r.l || []).every((e, i) => cur.l[i][0] === e[0] && cur.l[i][1] === e[1]));
   async function pull() {
     if (!hasKey()) return false;
     setSync("syncing…");
@@ -88,6 +91,7 @@
         } else if (k.indexOf("kw:") === 0) {
           const id = k.slice(3);
           if (!DB.kw[id] || (r.ts || 0) > (DB.kw[id].ts || 0)) { DB.kw[id] = r; changed = true; }
+        } else if (lostHistory(DB.t[k], r)) { put(k, Object.assign({}, DB.t[k], { ts: Date.now() })); changed = true; // repair: send our fuller history back
         } else if (!DB.t[k] || (r.ts || 0) > (DB.t[k].ts || 0)) { DB.t[k] = r; changed = true; }
       });
       if (changed) lsSet(LS, JSON.stringify(DB));
@@ -163,7 +167,7 @@
     toastEl.innerHTML = esc(msg) + (undo ? ' <button data-act="undo">Undo</button>' : "");
     toastEl.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.add("hidden"), 6000);
   }
-  function restore(id, prev) { put(id, Object.assign({}, prev, { ts: Date.now() })); commit(); render(); updateBadge(); }
+  function restore(id, prev) { put(id, Object.assign({}, prev, { u: 1, ts: Date.now() })); commit(); render(); updateBadge(); }
   function grade(id, g) {
     const tp = byId[id], st = DB.t[id]; if (!tp || !st || !st.d0) return;
     const prev = JSON.parse(JSON.stringify(st)), n = P.review(tp, st, g, items(), cfg(), today());
@@ -353,7 +357,9 @@
       setCfg({ [k]: v }); render();
     } else if (t.id === "adImport" && t.files[0]) {
       const d = safe(await t.files[0].text()); let n = 0;
-      Object.keys(d.t || {}).forEach((id) => { const r = d.t[id]; if (r && (!DB.t[id] || (r.ts || 0) > (DB.t[id].ts || 0))) { put(id, r); n++; } });
+      Object.keys(d.t || {}).forEach((id) => { const r = d.t[id]; // a backup with more revision history than we hold is a recovery: restore it and stamp it as newest so it syncs
+        const cur = DB.t[id], more = r && cur && (r.l || []).length > (cur.l || []).length;
+        if (r && (!cur || more || (r.ts || 0) > (cur.ts || 0))) { put(id, more ? Object.assign({}, r, { ts: Date.now() }) : r); n++; } });
       Object.keys(d.kw || {}).forEach((id) => { const r = d.kw[id]; if (r && (!DB.kw[id] || (r.ts || 0) > (DB.kw[id].ts || 0))) { DB.kw[id] = r; pend.add("kw:" + id); } });
       if (d.cfg && (d.cts || 0) > DB.cts) { DB.cfg = d.cfg; DB.cts = d.cts; pend.add("_cfg"); }
       commit(); render(); updateBadge(); toast(n + " topics imported");
