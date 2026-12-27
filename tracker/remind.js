@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const S = window.TrackerScore, box = document.getElementById("todayStudy");
-  if (!S || !box) return;
+  if (!S || !box || (window.Gate && !window.Gate.owner)) return;
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const pad = (n) => String(n).padStart(2, "0");
