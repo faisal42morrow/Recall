@@ -356,7 +356,7 @@
       if ((t.type === "number" && !(v >= +t.min)) || (t.type === "date" && !isDate(v))) { render(); return; }
       setCfg({ [k]: v }); render();
     } else if (t.id === "adImport" && t.files[0]) {
-      const d = safe(await t.files[0].text()); let n = 0;
+      const file = safe(await t.files[0].text()), d = file.audit || file; let n = 0; // also accepts a Sunday report
       Object.keys(d.t || {}).forEach((id) => { const r = d.t[id]; // a backup with more revision history than we hold is a recovery: restore it and stamp it as newest so it syncs
         const cur = DB.t[id], more = r && cur && (r.l || []).length > (cur.l || []).length;
         if (r && (!cur || more || (r.ts || 0) > (cur.ts || 0))) { put(id, more ? Object.assign({}, r, { ts: Date.now() }) : r); n++; } });
