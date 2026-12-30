@@ -5,7 +5,7 @@
 //   every scored item earns 0 (under the floor), 1 (floor reached) or 2 (good reached) points
 //   required items: Audit, P (all self-study: Audit + revision + practice), Sleep, Fresh Up, NF, NM, and the MAIN row of each
 //   subject picked for the day (a class for AFM/IDT, revision for the rest). Everything else you log is a bonus.
-//   Leaks (doomscrolling, social, rest, study break) cost 1 point over the "warn" line and 2 over the "bad" line.
+//   Leaks (doomscrolling, social, study break) cost 1 point over the "warn" line and 2 over the "bad" line.
 //   day % = (points - penalty) / required points, held between 0 and 100.
 (function (root) {
   "use strict";
@@ -24,9 +24,9 @@
   };
   const LEAKS = {
     DS: { name: "Doomscrolling", warn: 30, bad: 60 }, SO: { name: "Social", warn: 90, bad: 180 },
-    RE: { name: "Rest", warn: 120, bad: 240 }, SB: { name: "Study Break", warn: 90, bad: 150 },
+    SB: { name: "Study Break", warn: 90, bad: 150 },
   };
-  const OTHER = { FI: "Fitness", ME: "Meals", SA: "Salah", GK: "Ghar ka kaam", SN: "Snacks", IB: "IBS" }; // logged for the record, not scored
+  const OTHER = { FI: "Fitness", ME: "Meals", SA: "Salah", GK: "Ghar ka kaam", SN: "Snacks", IB: "IBS", RE: "Rest" }; // logged for the record, not scored
   const isClassSubj = (s) => CLASS_SUBJ.indexOf(s) >= 0;
   const mainKey = (s) => (isClassSubj(s) ? "C_" : "R_") + s;
 
@@ -112,7 +112,7 @@
     let sum = 0, n = 0;
     for (let d = a; d <= b; d++) {
       const k = ds(d), p = dayPct(db[k], k);
-      if (k === skip || (k === today && p == null)) continue;
+      if (k === skip || (k === today && (p == null || (db[k].nf == null && db[k].nm == null)))) continue;
       sum += p == null ? 0 : p; n++;
     }
     return n ? Math.round(sum / n) : null;
@@ -135,13 +135,13 @@
     const yk = ds(t - 1), tr = db[today];
     const ref = logged(tr) ? today : dn(yk) >= s0 && logged(db[yk]) ? yk : null;
     const refScore = ref ? scoreDay(db[ref], ref) : null;
-    const last7 = { DS: 0, SO: 0, RE: 0, SB: 0, days: 0, study: 0, nfRed: 0, nmRed: 0, sleepLow: 0, practice: 0 };
+    const last7 = { DS: 0, SO: 0, SB: 0, RE: 0, days: 0, study: 0, nfRed: 0, nmRed: 0, sleepLow: 0, practice: 0 };
     for (let d = Math.max(s0, t - 6); d <= t; d++) {
       const k = ds(d), rec = db[k];
       if (k === pend || (k === today && !logged(rec))) continue;
       last7.days++;
       if (!rec) continue;
-      Object.keys(LEAKS).forEach((x) => (last7[x] += mv(rec, x)));
+      Object.keys(LEAKS).concat("RE").forEach((x) => (last7[x] += mv(rec, x)));
       last7.study += selfStudy(rec);
       (rec.s || []).forEach((x) => (last7.practice += mv(rec, "SP_" + x)));
       if (d < t && logged(rec)) { if (rec.nf === 0) last7.nfRed++; if (rec.nm === 0) last7.nmRed++; if (mv(rec, "S") < FLOOR.S.floor) last7.sleepLow++; }

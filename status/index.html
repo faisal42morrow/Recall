@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Study status</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+main{max-width:420px;margin:24px auto;text-align:center;width:100%}
+#now{border:2px solid var(--line);border-radius:22px;padding:30px 16px;background:var(--panel)}
+#ic{font-size:52px}#name{font-size:22px;font-weight:700;margin-top:6px}
+#t{font-size:52px;font-weight:800;font-variant-numeric:tabular-nums}
+#sums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+#sums div{border:1px solid var(--line);border-radius:14px;padding:10px;font-size:12px;color:var(--mute)}
+#sums b{display:block;font-size:18px;color:var(--text)}
+#msg{color:var(--mute);font-size:13px;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+  <div id="now"><div id="ic"></div><div id="name">Loading…</div><div id="t"></div></div>
+  <div id="sums"><div>Self-study<b id="self">–</b></div><div>Classes<b id="cls">–</b></div><div>Doomscrolling<b id="waste">–</b></div></div>
+  <div id="msg"></div>
+</main>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id), k = new URLSearchParams(location.search).get("k") || "";
+  const pad = (n) => String(n).padStart(2, "0");
+  const dur = (ms) => { const m = Math.floor(ms / 60000), h = Math.floor(m / 60); return (h ? h + "h " : "") + (m % 60) + "m"; };
+  let since = null, skew = 0;
+  function tick() { if (since == null) { $("t").textContent = ""; return; } const s = Math.max(0, Math.floor((Date.now() + skew - since) / 1000)); $("t").textContent = Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60); }
+  async function load() {
+    try {
+      const r = await fetch("/api/time?do=status&t=" + encodeURIComponent(k));
+      if (!r.ok) throw new Error(r.status === 401 ? "This link is not valid." : "Could not load, retrying.");
+      const d = await r.json(), c = d.current;
+      skew = d.now - Date.now(); since = c ? c.since : null;
+      $("ic").textContent = c ? c.icon : "⏸"; $("name").textContent = c ? c.name : "Not tracking";
+      $("now").style.borderColor = c ? c.color : "";
+      $("self").textContent = dur(d.self); $("cls").textContent = dur(d.cls); $("waste").textContent = dur(d.waste);
+      $("msg").textContent = "Today's totals. Updates every 30 seconds."; tick();
+    } catch (e) { $("msg").textContent = e.message; if (since == null) $("name").textContent = "–"; }
+  }
+  load(); setInterval(load, 30000); setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>

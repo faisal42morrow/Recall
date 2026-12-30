@@ -24,7 +24,7 @@
     const now = new Date(), t = day(now), mins = now.getHours() * 60 + now.getMinutes();
     let db = {}; try { db = JSON.parse(get("recall:tracker:v1")).d || {}; } catch (e) {}
     const y = S.ds(S.dn(t) - 1);
-    if (now.getHours() >= 6 && S.dn(y) >= S.dn(S.START) && !S.logged(db[y]) && now - (+get(LOG) || 0) >= EVERY) { set(LOG, +now); banner("Log yesterday's details. It takes two minutes."); }
+    if (now.getHours() >= 6 && S.dn(y) >= S.dn(S.START) && (!S.logged(db[y]) || (db[y].nf == null && db[y].nm == null)) && now - (+get(LOG) || 0) >= EVERY) { set(LOG, +now); banner("Log yesterday's details. It takes two minutes."); }
     let sent = []; try { sent = JSON.parse(get(SENT)) || []; } catch (e) {}
     (window.AfmUI ? window.AfmUI.slots() : []).forEach((s) => {
       [["start", s.start, "Start " + s.name.toLowerCase() + " lecture now: " + s.label], ["end", s.end, s.name + " lecture should be over: " + s.label + ". Tick it."]].forEach((x) => {

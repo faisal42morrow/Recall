@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="audit/audit.css">
 <link rel="stylesheet" href="afm/afm.css">
 <link rel="stylesheet" href="tracker/tracker.css">
+<link rel="stylesheet" href="time/time.css">
+<link rel="manifest" href="manifest.webmanifest">
 <!-- AITT:start (temporary, remove after the exam: see README) -->
 <link rel="stylesheet" href="aitt/aitt.css">
 <!-- AITT:end -->
@@ -115,7 +117,8 @@
 <!-- ================= TODAY (AFM target + Audit revisions) ================= -->
 <section id="todayView" class="hidden hub">
   <!-- Today has three pages: Study (AFM target + Audit due), Log (daily tracker), Reality (warnings + numbers) -->
-  <div id="todaySwitch" class="ad-sub"><button data-tv="study">Study</button><button data-tv="log">Log</button><button data-tv="real">Reality</button></div>
+  <div id="todaySwitch" class="ad-sub"><button data-tv="time">Track</button><button data-tv="study">Study</button><button data-tv="log">Log</button><button data-tv="real">Reality</button></div>
+  <div id="trkTime" class="hidden"></div>
   <div id="todayStudy" class="hidden"><div id="todayAfm"></div><div id="todayAudit"></div></div>
   <div id="trkLog" class="hidden"></div>
   <div id="trkReal"></div>
@@ -176,6 +179,9 @@
 <script src="tracker/messages.js"></script>
 <script src="tracker/tracker.js"></script>
 <script src="tracker/remind.js"></script>
+<!-- Time tracker (Today › Track) -->
+<script src="time/core.js"></script>
+<script src="time/time-ui.js"></script>
 <!-- AITT:start (temporary, remove after the exam: see README) -->
 <script src="aitt/aitt-data.js"></script>
 <script src="aitt/data-1.js"></script>
