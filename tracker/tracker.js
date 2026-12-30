@@ -21,7 +21,7 @@
   const DB = Object.assign({ d: {} }, safe(lsGet(LS)));
   const pend = new Set(safe(lsGet(PEND)).k || []);
   const ui = Object.assign({ sub: "real", date: null, mon: null, other: false }, safe(lsGet(UI)));
-  if (["study", "log", "real"].indexOf(ui.sub) < 0) ui.sub = "real";
+  if (["time", "study", "log", "real"].indexOf(ui.sub) < 0) ui.sub = "real";
   const saveUi = () => lsSet(UI, JSON.stringify({ sub: ui.sub, other: ui.other }));
   const blank = (s) => ({ s: s || [], m: {}, nf: null, nm: null, ts: 0 });
   const prevSubjects = (date) => { // a new day starts with AFM; IDT on Sundays till 28 Feb, else the last DT / FR used
@@ -31,7 +31,8 @@
     return k ? ["AFM", rev(k)] : ["AFM"];
   };
   const yest = (t) => S.ds(S.dn(t) - 1);
-  const needYest = (t) => S.dn(yest(t)) >= S.dn(S.START) && !S.logged(DB.d[yest(t)]);
+  const checked = (r) => S.logged(r) && (r.nf != null || r.nm != null); // tracked minutes fill in by themselves, NF / NM do not
+  const needYest = (t) => S.dn(yest(t)) >= S.dn(S.START) && !checked(DB.d[yest(t)]);
   const defDate = (t) => (needYest(t) ? yest(t) : t); // you log a day the next morning, so open on yesterday until it has something in it
   const recOf = (date) => DB.d[date] || blank(prevSubjects(date));
   function commit() { lsSet(LS, JSON.stringify(DB)); lsSet(PEND, JSON.stringify({ k: [...pend] })); flush(); }
@@ -264,7 +265,7 @@
     // leaks
     const l7 = st.last7, dsd = l7.days ? l7.DS : 0;
     if (l7.days) h += '<div class="ad-card"><div class="ad-h">Where the time went, last ' + l7.days + (l7.days === 1 ? " day" : " days") + '</div><div class="trk-hrs"><div class="' + (dsd > 60 ? "bad" : "") + '"><span>Doomscrolling</span><b>' + dur(l7.DS) + "</b></div><div><span>Social</span><b>" + dur(l7.SO) + "</b></div><div><span>Rest</span><b>" + dur(l7.RE) + "</b></div></div>" +
-      '<div class="ad-note" style="margin-top:8px">Self-study in the same days: <b>' + dur(l7.study) + "</b>. Time-wasters: <b>" + dur(l7.DS + l7.SO + l7.RE + l7.SB) + "</b>.</div></div>";
+      '<div class="ad-note" style="margin-top:8px">Self-study in the same days: <b>' + dur(l7.study) + "</b>. Time-wasters: <b>" + dur(l7.DS + l7.SO + l7.SB) + "</b>.</div></div>";
     // AFM
     if (afmPlan) {
       h += '<div class="ad-card"><div class="ad-h">AFM pace you owe</div><div class="trk-hrs"><div><span>Left in batch</span><b>' + dur(afmPlan.remaining) + '</b></div><div class="' + (afmPlan.need > 0 ? "bad" : "ok") + '"><span>Owed today</span><b>' + dur(afmPlan.need) + "</b></div><div><span>Daily target</span><b>" + dur(afmPlan.target) + '</b></div></div><div class="ad-note" style="margin-top:8px">From your AFM tab. Audit pace lives in Subjects › Audit › Forecast.</div></div>';
@@ -278,11 +279,13 @@
   // ---------- switch + render
   function paintSwitch() {
     SW.querySelectorAll("[data-tv]").forEach((b) => { b.classList.toggle("on", b.dataset.tv === ui.sub); if (b.dataset.tv === "log") b.classList.toggle("dot", needYest(today())); });
+    const TM = $("trkTime"); if (TM) TM.classList.toggle("hidden", ui.sub !== "time");
     ST.classList.toggle("hidden", ui.sub !== "study"); L.classList.toggle("hidden", ui.sub !== "log"); R.classList.toggle("hidden", ui.sub !== "real");
   }
   function render() {
     if (!isShown(SW)) return;
     paintSwitch();
+    if (window.TimeUI) window.TimeUI.render();
     if (isShown(L)) renderLog();
     if (isShown(R)) renderReal();
   }
@@ -290,6 +293,7 @@
     ui.sub = sub; saveUi(); paintSwitch();
     if (sub === "study") { if (window.AfmUI) window.AfmUI.render(); if (window.AuditUI) window.AuditUI.render(); }
     render();
+    if (sub === "time" && window.TimeUI) window.TimeUI.show();
   }
   SW.addEventListener("click", (e) => { const b = e.target.closest("[data-tv]"); if (b) go(b.dataset.tv); });
 
@@ -335,6 +339,23 @@
   let lastDay = today();
   setInterval(() => { const n = today(); if (n !== lastDay) { lastDay = n; ui.date = null; render(); } }, 60000);
 
-  window.Tracker = { show(name) { if (name === "today") { render(); syncAll(); } }, render, go };
+  // time tracked on the Track page: copy the minutes of each category into that day's record
+  async function fill(date, mins) {
+    if (date < S.START) return;
+    await pull(); // never write over a newer record from another device
+    const rec = recOf(date), changed = Object.keys(mins).filter((k) => S.mv(rec, k) !== mins[k]);
+    if (!changed.length) return;
+    edit(date, (r) => {
+      changed.forEach((k) => {
+        if (mins[k] > 0) r.m[k] = mins[k]; else delete r.m[k];
+        const m = /^(C|R|SP)_(\w+)$/.exec(k);
+        if (m && mins[k] > 0 && r.s.indexOf(m[2]) < 0) { // a subject studied gets picked; an unused default makes room
+          if (r.s.length >= S.MAX_SUBJ) { const i = r.s.findIndex((s) => !S.mv(r, "C_" + s) && !S.mv(r, "R_" + s) && !S.mv(r, "SP_" + s)); if (i >= 0) r.s.splice(i, 1); }
+          if (r.s.length < S.MAX_SUBJ) r.s.push(m[2]);
+        }
+      });
+    });
+  }
+  window.Tracker = { show(name) { if (name === "today") { render(); syncAll(); if (ui.sub === "time" && window.TimeUI) window.TimeUI.show(); } }, render, go, fill };
   paintSwitch();
 })();

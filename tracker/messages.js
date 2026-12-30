@@ -12,7 +12,7 @@
     const st = c.stats, seed = S.dn(c.today), out = [], add = (lvl, tag, text) => out.push({ lvl, tag, text });
     // you log a day the NEXT morning, so the day we judge is today only if it is already logged, otherwise yesterday
     const ts = st.refScore, hr = c.hour, isT = st.ref === c.today, R = isT ? "today" : "yesterday", Rc = R[0].toUpperCase() + R.slice(1);
-    const dsToday = ts ? ts.leaks.DS.min : 0, soToday = ts ? ts.leaks.SO.min : 0, reToday = ts ? ts.leaks.RE.min : 0, sbToday = ts ? ts.leaks.SB.min : 0;
+    const dsToday = ts ? ts.leaks.DS.min : 0, soToday = ts ? ts.leaks.SO.min : 0, sbToday = ts ? ts.leaks.SB.min : 0;
     const selfToday = ts ? ts.self : 0, P = S.FLOOR.P;
 
     // 1. yesterday not logged yet (morning)
@@ -40,9 +40,8 @@
       const t7 = st.last7.DS;
       add(2, "Doomscrolling", "This week you burned " + h(t7) + " doomscrolling. That is " + Math.floor(t7 / 60) + " AFM lectures' worth of time you'll never get back. Stop fucking lying to yourself that it's \"just a break\".");
     }
-    // 4. social / rest / study break
+    // 4. social / study break
     if (soToday > S.LEAKS.SO.warn) add(soToday > S.LEAKS.SO.bad ? 2 : 1, "Social", h(soToday) + " on Social " + R + ". Your friends are not writing your exam. Nobody ever got a rank for being great company. Cut it.");
-    if (reToday > S.LEAKS.RE.warn) add(reToday > S.LEAKS.RE.bad ? 2 : 1, "Rest", h(reToday) + " of Rest " + R + ". Rest is what you earn AFTER the floor, not instead of it. Get up.");
     if (sbToday > S.LEAKS.SB.warn) add(sbToday > S.LEAKS.SB.bad ? 2 : 1, "Study breaks", h(sbToday) + " of \"study break\" " + R + ". A break that long is just procrastination with a nicer name.");
     // 5. today's study vs floor
     if (ts && ts.logged && (!isT || hr >= 20) && selfToday < P.floor) {

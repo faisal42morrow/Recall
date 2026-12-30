@@ -31,6 +31,13 @@ Lives under **Subjects › Audit**. **Index**: tick a topic when you finish it. 
 - Progress syncs through `api/audit.js` (own Redis hash, same `SYNC_KEY`, no new setup). Without sync it is saved in the browser.
 - Settings (minutes per day, exam date, first-read deadline) are on the Forecast sub-tab. The exam date defaults to a placeholder.
 
+## Time tracker (Today › Track)
+Tap a tile to start (the previous timer stops), tap a row to edit, split or delete. Categories, colours and symbols are in `time/core.js`.
+Finished time is copied into that day's Log. Data syncs through `api/time.js` (same Redis and `SYNC_KEY`).
+
+Set up once, from **Track › Nudges and status page**: turn on notifications on the Home Screen app; make a 1-minute job on cron-job.org
+with the nudge link; add the two iOS Shortcuts automations. `/status?k=…` is the view-only page for an accountability partner.
+
 ## AITT (Advanced ITT) MCQ practice: temporary, remove after the exam
 
 Daily MCQ practice for the AITT test on 8 Jan 2027. It shows up as a card on Today › Study and as **Subjects › AITT**
