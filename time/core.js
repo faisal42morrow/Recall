@@ -60,13 +60,14 @@
     live(db).filter((x) => x.e == null).forEach((x) => put(db, Object.assign({}, x, now - x.s < 5000 ? { del: 1 } : { e: Math.max(now, x.s) }), now, out)); // under 5 s = mis-tap
     return out;
   }
-  function start(db, c, now) {
+  function start(db, c, now, timer) {
     const r = running(db);
     if (r && r.c === c) return new Set();
     const out = stop(db, now);
-    put(db, { id: newId(now), c, s: now, e: null }, now, out);
+    put(db, Object.assign({ id: newId(now), c, s: now, e: null }, timer ? { t: timer } : {}), now, out);
     return out;
   }
+    function setTimer(db, id, t, now) { const out = new Set(), x = db[id]; if (x && !x.del) { const y = Object.assign({}, x); if (t) y.t = t; else delete y.t; put(db, y, now, out); } return out; }
   function remove(db, id, now) { const out = new Set(); if (db[id]) put(db, Object.assign({}, db[id], { del: 1 }), now, out); return out; }
   function split(db, id, at, now) {
     const out = new Set(), x = db[id];
@@ -101,12 +102,17 @@
   }
   // nudges: how many are due so far for the running entry, and the text of the latest
   const RULES = { DS: { first: 10, every: 10, text: (m) => m + " minutes of doomscrolling. Put it down and get back to your books." }, SB: { first: 15, every: 15, text: (m) => "Study break is at " + m + " minutes. Break over." } };
+  // A timer (r.t, minutes) never stops the entry: it only nudges, then repeats every 5 minutes.
+  // It replaces the usual nudge, except for doomscrolling where a long timer must not silence the 10-minute one.
   function nudge(r, now) {
-    if (!r || key(r.c) === "S") return null;
-    const m = Math.floor((now - r.s) / MIN), rule = RULES[key(r.c)] || { first: 180, every: 60, text: (n) => "Still doing " + info(r.c).name + "? It has been " + Math.floor(n / 60) + "h " + (n % 60) + "m." };
+    if (!r) return null;
+    const m = Math.floor((now - r.s) / MIN);
+    if (r.t && m >= r.t) return { key: r.id + ":t" + r.t, n: 1 + Math.floor((m - r.t) / 5), text: r.t + " minutes are over" + (m > r.t ? " (now " + m + ")" : "") + ". Stop " + info(r.c).name + " and get back to studies." };
+    if (key(r.c) === "S" || (r.t && key(r.c) !== "DS")) return null;
+    const rule = RULES[key(r.c)] || { first: 180, every: 60, text: (n) => "Still doing " + info(r.c).name + "? It has been " + Math.floor(n / 60) + "h " + (n % 60) + "m." };
     if (m < rule.first) return null;
-    return { n: 1 + Math.floor((m - rule.first) / rule.every), text: rule.text(m) };
+    return { key: r.id, n: 1 + Math.floor((m - rule.first) / rule.every), text: rule.text(m) };
   }
-  const api = { CATS, info, key, isCode, MIN, DAY, newId, live, running, place, stop, start, remove, split, back, settle, totals, nudge };
+  const api = { setTimer, CATS, info, key, isCode, MIN, DAY, newId, live, running, place, stop, start, remove, split, back, settle, totals, nudge };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TimeCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

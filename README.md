@@ -33,10 +33,10 @@ Lives under **Subjects › Audit**. **Index**: tick a topic when you finish it. 
 
 ## Time tracker (Today › Track)
 Tap a tile to start (the previous timer stops), tap a row to edit, split or delete. Categories, colours and symbols are in `time/core.js`.
-Finished time is copied into that day's Log. Data syncs through `api/time.js` (same Redis and `SYNC_KEY`).
+Finished time is copied into that day's Log. The page also holds the Reality check, a graph of the score through the day (today, yesterday, 7-day average), today's limits, a confirmation before time-wasters and optional timers. Data syncs through `api/time.js` (same Redis and `SYNC_KEY`).
 
 Set up once, from **Track › Nudges and status page**: turn on notifications on the Home Screen app; make a 1-minute job on cron-job.org
-with the nudge link; add the two iOS Shortcuts automations. `/status?k=…` is the view-only page for an accountability partner.
+with the nudge link; add the two iOS Shortcuts automations. `/status?k=…` is the view-only page for an accountability partner; `/api/time?do=now&t=…` gives the current category as plain text for Shortcuts.
 
 ## AITT (Advanced ITT) MCQ practice: temporary, remove after the exam
 

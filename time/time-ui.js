@@ -2,8 +2,8 @@
 // Finished time is copied into the daily Log (window.Tracker.fill), so the Log page no longer needs typing from Tally.
 (function () {
   "use strict";
-  const T = window.TimeCore, box = document.getElementById("trkTime");
-  if (!T || !box || (window.Gate && !window.Gate.owner)) return;
+  const T = window.TimeCore, G = window.TimeGraph, S = window.TrackerScore, box = document.getElementById("trkTime");
+  if (!T || !G || !S || !box || (window.Gate && !window.Gate.owner)) return;
   const LS = "recall:time:v1", SK = "recall:v3:synckey";
   const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -99,13 +99,14 @@
     const r = T.running(DB);
     if (!r) return '<div class="tm-now idle">Nothing is being tracked. Tap a tile.</div>';
     const i = T.info(r.c);
-    return '<div class="tm-now" style="--c:' + i.color + '"><button class="tm-cur" data-edit="' + r.id + '"><span class="tm-ic">' + i.icon + '</span><span><b>' + esc(i.name) + "</b><em>since " + clock(r.s) + ' · tap to edit</em></span></button><span class="tm-t" data-since="' + r.s + '">' + timer(Date.now() - r.s) + '</span><button class="tm-stop" data-stop="1">Stop</button></div>';
+    const left = r.t ? '<em class="tm-left" data-left="' + (r.s + r.t * T.MIN) + '">' + leftText(r.s + r.t * T.MIN) + "</em>" : "";
+    return '<div class="tm-now" style="--c:' + i.color + '"><button class="tm-cur" data-edit="' + r.id + '"><span class="tm-ic">' + i.icon + '</span><span><b>' + esc(i.name) + "</b><em>since " + clock(r.s) + ' · tap to edit</em></span></button><span class="tm-t" data-since="' + r.s + '">' + timer(Date.now() - r.s) + '</span><button class="tm-clock" data-timer="' + r.id + '" aria-label="Set a timer">⏱</button><button class="tm-stop" data-stop="1">Stop</button>' + left + "</div>";
   };
   function tiles() {
     const r = T.running(DB), cur = r ? T.info(r.c).group : "";
     let h = '<div class="tm-grid">';
     T.CATS.forEach((g, n) => {
-      h += '<div class="tm-tile' + (cur === g.n ? " on" : "") + '" style="--c:' + g.c + '"><button class="tm-main" ' + (g.k ? 'data-start="' + g.k + '"' : 'data-open="' + n + '"') + "><span>" + g.i + "</span><b>" + esc(g.n) + "</b></button>" +
+      h += '<div class="tm-tile' + (cur === g.n ? " on" : "") + '" style="--c:' + g.c + '"><button class="tm-main" ' + (g.k ? 'data-start="' + g.k + '"' : 'data-open="' + n + '"') + "><span>" + g.i + "</span><b>" + esc(g.n) + "</b>" + leftTag(g.k || g.subs[0].k) + "</button>" +
         (g.subs ? '<button class="tm-arrow" data-open="' + n + '" aria-label="Sub-categories of ' + esc(g.n) + '" aria-expanded="' + (open === n) + '">' + (open === n ? "▴" : "▾") + "</button>" : "") + "</div>";
     });
     h += "</div>";
@@ -115,6 +116,48 @@
     }
     return h;
   }
+  const todayStr = () => dstr(Date.now());
+  const allow = (c) => G.allowance(DB, c, todayStr(), Date.now());
+  const mins = (m) => (m >= 60 ? Math.floor(m / 60) + "h " + pad(m % 60) + "m" : m + "m");
+  const leftText = (end) => { const d = end - Date.now(); return d > 0 ? "⏱ " + timer(d) + " left" : "⏱ over by " + timer(-d) + ". Back to studies."; };
+  function leftTag(c) { const a = allow(c); return a ? "<small>" + (a.out ? "limit used up" : mins(a.left) + " left") + "</small>" : ""; }
+  const pickedOf = (d) => (window.Tracker && window.Tracker.subjects ? window.Tracker.subjects(d) : []);
+
+  // ---------- score through the day: today (solid), yesterday (dotted, faded), 7-day average (faintest)
+  function graph() {
+    const c = G.curves(DB, todayStr(), pickedOf, Date.now());
+    const W = 340, H = 170, L = 28, R = 8, Tp = 8, B = 20;
+    const x = (m) => (L + ((W - L - R) * m) / 1440).toFixed(1), y = (p) => (Tp + (H - Tp - B) * (1 - p / 100)).toFixed(1);
+    const line = (pts) => pts.map((p, i) => (i ? "L" : "M") + x(p[0]) + " " + y(p[1])).join("");
+    const now = G.valueAt(c.today, c.nowMin);
+    let s = '<svg class="tm-graph" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Score through the day">';
+    [0, 25, 50, 75, 100].forEach((p) => (s += '<line class="gr" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(p) + '" y2="' + y(p) + '"/><text x="' + (L - 4) + '" y="' + (+y(p) + 3) + '" text-anchor="end">' + p + "</text>"));
+    [[0, "12a"], [360, "6a"], [720, "12p"], [1080, "6p"], [1440, "12a"]].forEach((t, i) => (s += '<text x="' + x(t[0]) + '" y="' + (H - 6) + '" text-anchor="' + (i === 0 ? "start" : i === 4 ? "end" : "middle") + '">' + t[1] + "</text>"));
+    if (c.week) s += '<path class="wk" d="' + line(c.week) + '"/>';
+    if (c.yesterday) s += '<path class="yd" d="' + line(c.yesterday) + '"/>';
+    s += '<path class="td" d="' + line(c.today) + '"/><circle class="dot" r="4" cx="' + x(c.nowMin) + '" cy="' + y(now) + '"/></svg>';
+    const key = (cls, label, v) => '<div class="tm-key ' + cls + '"><i></i><span>' + label + "</span><b>" + (v == null ? "—" : v + "%") + "</b></div>";
+    return '<div class="ad-card"><div class="ad-h">Score so far today</div><div class="tm-keys">' + key("td", "Today", now) +
+      key("yd", "Yesterday, by now", c.yesterday ? G.valueAt(c.yesterday, c.nowMin) : null) +
+      key("wk", c.days ? c.days + "-day average, by now" : "7-day average", c.week ? G.valueAt(c.week, c.nowMin) : null) + "</div>" + s +
+      '<div class="ad-note">From tracked time only. Prayer, NF and NM ticks count in the Log score.' + (c.days < 7 ? " The average covers the days tracked so far." : "") + "</div></div>";
+  }
+
+  // ---------- used and left today
+  function limits() {
+    const today = todayStr(), m = G.minsUpTo(G.entriesOn(DB, today), day0(today), Date.now());
+    const subs = G.subjects(m, pickedOf(today));
+    const row = (label, value, note, pc, cls) => '<div class="tm-lim ' + cls + '"><div><b>' + esc(label) + "</b><span>" + value + '</span></div><div class="tm-bar"><i style="width:' + Math.min(100, pc) + '%"></i></div><em>' + note + "</em></div>";
+    const max = ["DS", "SO.fri", "SB"].map((c) => { const a = allow(c); return row(a.name, mins(a.used) + " of " + mins(a.limit), a.out ? "Over by " + mins(a.used - a.limit) + (a.used > a.bad ? ", past the bad line (−2)" : ", bad line at " + mins(a.bad)) : mins(a.left) + " left", (100 * a.used) / a.limit, a.out ? "over" : "max"); });
+    const goal = (label, v, t) => row(label, mins(v) + " of " + mins(t.good != null && v >= t.floor ? t.good : t.floor), v < t.floor ? mins(t.floor - v) + " to the floor" : t.good != null && v < t.good ? "Floor done. " + mins(t.good - v) + " to good" : "Done ✓", (100 * v) / (t.good != null && v >= t.floor ? t.good : t.floor), v >= t.floor ? "met" : "min");
+    const self = subs.reduce((a, s) => a + (m["R_" + s] || 0) + (m["SP_" + s] || 0), m.AU || 0);
+    const min = [goal("Self-study", self, S.FLOOR.P)];
+    if (window.Exam.auditOn(today)) min.push(goal("Audit", m.AU || 0, S.FLOOR.AU));
+    subs.forEach((s) => { if (S.isClassSubj(s)) min.push(goal(s + " class", m["C_" + s] || 0, S.FLOOR.C)); min.push(goal(s + " revision", m["R_" + s] || 0, S.FLOOR.R), goal(s + " practice", m["SP_" + s] || 0, S.FLOOR.SP)); });
+    min.push(goal("Sleep", m.S || 0, S.FLOOR.S), goal("Fresh Up", m.H || 0, S.FLOOR.H));
+    return '<div class="ad-card"><div class="ad-h">Limits today</div>' + max.join("") + '<div class="ad-h tm-h2">Still to reach</div>' + min.join("") + "</div>";
+  }
+
   function timeline() {
     const today = dstr(Date.now()), date = view || today, from = day0(date), to = day0(nextDay(date, 1)), now = Date.now();
     const list = T.live(DB).filter((x) => x.s < to && (x.e == null ? now : x.e) > from).reverse();
@@ -145,12 +188,13 @@
       '<div class="ad-note"><b>1. Status page</b>: send this to your accountability partner. View only.</div>' + row("Status page", o + "/status?k=" + links.status) +
       '<div class="ad-note"><b>2. Nudge timer</b>: on cron-job.org (free) make a job that opens this link every 1 minute.</div>' + row("Nudge link", o + "/api/time?do=nudge&t=" + links.hook) +
       '<div class="ad-note"><b>3. Auto-detect doomscrolling</b>: Shortcuts › Automation › App › pick Instagram, YouTube etc. › Run Immediately › action “Get Contents of URL”. One automation for “Is Opened”, one for “Is Closed”. Keep these two links private.</div>' +
-      row("App opened", o + "/api/time?do=start&c=DS&t=" + links.hook) + row("App closed", o + "/api/time?do=back&c=DS&t=" + links.hook);
+      row("App opened", o + "/api/time?do=start&c=DS&t=" + links.hook) + row("App closed", o + "/api/time?do=back&c=DS&t=" + links.hook) +
+      '<div class="ad-note"><b>4. Wake check</b>: “Get Contents of URL” on this link returns plain text: Sleep, another category, or Not tracking. View only.</div>' + row("Wake check", o + "/api/time?do=now&t=" + links.status);
     return h + "</div>";
   }
   function render() {
     if (!isShown()) return;
-    box.innerHTML = bar() + tiles() + timeline() + totals() + setupCard() + '<div class="ad-sync">' + esc(hasKey() ? "☁ " + (syncMsg || "sync on") : "Saved on this device only.") + "</div>";
+    box.innerHTML = bar() + graph() + tiles() + limits() + timeline() + totals() + setupCard() + '<div class="ad-sync">' + esc(hasKey() ? "☁ " + (syncMsg || "sync on") : "Saved on this device only.") + "</div>";
   }
 
   // ---------- edit / split / add
@@ -196,6 +240,61 @@
     dlg.showModal();
   }
 
+  // ---------- start confirmation (time-wasters) and timers
+  function modal(html) {
+    if (dlg) dlg.remove();
+    dlg = document.createElement("dialog"); dlg.className = "tm-dlg"; dlg.innerHTML = html;
+    document.body.appendChild(dlg);
+    dlg.addEventListener("cancel", () => { dlg.remove(); dlg = null; });
+    dlg.showModal();
+    return dlg;
+  }
+  const shut = () => { if (dlg) { dlg.close(); dlg.remove(); dlg = null; } };
+  const timerPick = (cur) => '<div class="ad-note">Timer (optional). It nudges you; tracking keeps running.</div><div class="tm-chips">' +
+    [0, 5, 10, 15, 25, 45].map((v) => '<button type="button" class="ghost' + (v === (cur || 0) ? " on" : "") + '" data-min="' + v + '">' + (v ? v + "m" : "None") + "</button>").join("") +
+    '</div><label>Other (minutes)<input type="number" name="min" min="1" max="1440" inputmode="numeric" value="' + (cur && [5, 10, 15, 25, 45].indexOf(cur) < 0 ? cur : "") + '"></label>';
+  function timerDialog(cur, head, go, done) {
+    let val = cur || 0;
+    const d = modal(head + timerPick(cur) + '<div class="tm-btns"><span></span><button type="button" class="ghost" data-do="x">Cancel</button><button type="button" class="trk-go" data-do="go">' + go + "</button></div>");
+    const inp = d.querySelector("[name=min]");
+    inp.addEventListener("input", () => { val = Math.min(1440, Math.max(0, Math.floor(+inp.value || 0))); d.querySelectorAll("[data-min]").forEach((b) => b.classList.remove("on")); });
+    d.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.min != null) { val = +b.dataset.min; inp.value = ""; d.querySelectorAll("[data-min]").forEach((o) => o.classList.toggle("on", o === b)); return; }
+      shut(); if (b.dataset.do === "go") done(val);
+    });
+  }
+  function askStart(code) {
+    const r = T.running(DB);
+    if (r && r.c === code) return;
+    const begin = (t) => apply((db) => T.start(db, code, Date.now(), t || undefined));
+    const a = allow(code);
+    if (!a) return begin();
+    const i = T.info(code);
+    timerDialog(0, "<h3>Start " + esc(i.name) + '?</h3><p class="tm-used' + (a.out ? " over" : "") + '">Today: ' + mins(a.used) + " of " + mins(a.limit) + " used. " + (a.out ? "Limit used up." : mins(a.left) + " left.") + "</p>", "Start", (t) => {
+      const now = allow(code);
+      if (!now.out) return begin(t);
+      const d = modal('<h3>Your limit is used up</h3><p class="tm-used over">' + esc(now.name) + " is at " + mins(now.used) + " today against a limit of " + mins(now.limit) + '.</p><p>Are you still doing it, even though the limit is over?</p><div class="tm-btns"><button type="button" class="ghost danger" data-do="yes">Yes, track it</button><span></span><button type="button" class="trk-go" data-do="no">No, back to study</button></div>');
+      d.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; shut(); if (b.dataset.do === "yes") begin(t); });
+    });
+  }
+  function askTimer(id) {
+    const x = DB[id];
+    timerDialog(x.t, "<h3>Timer for " + esc(T.info(x.c).name) + '</h3><p class="ad-note">Counted from when you started (' + clock(x.s) + ").</p>", "Set", (t) => apply((db) => T.setTimer(db, id, t, Date.now())));
+  }
+  // while the page is open: sound + banner when the timer runs out (closed page: the push nudge does it)
+  let rung = lsGet("recall:time:rung") || "", audio = null;
+  const unlock = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} };
+  function ring() {
+    const r = T.running(DB);
+    if (!r || !r.t || Date.now() < r.s + r.t * T.MIN || rung === r.id + ":" + r.t) return;
+    rung = r.id + ":" + r.t; lsSet("recall:time:rung", rung);
+    const text = r.t + " minutes are over. Back to studies.";
+    try { [0, 0.4, 0.8].forEach((at) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = 0.2; o.connect(g); g.connect(audio.destination); o.start(audio.currentTime + at); o.stop(audio.currentTime + at + 0.25); }); } catch (e) {}
+    const d = document.createElement("button"); d.className = "tm-banner"; d.textContent = text + "  ✕"; d.onclick = () => d.remove(); document.body.appendChild(d);
+    try { if (window.Notification && Notification.permission === "granted") new Notification("CaReviser", { body: text }); } catch (e) {}
+  }
+
   // ---------- notifications
   const b64 = (s) => Uint8Array.from(atob((s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
   async function enablePush() {
@@ -214,7 +313,9 @@
   box.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b || b.disabled) return;
     const d = b.dataset, t = Date.now();
-    if (d.start) { open = null; view = null; apply((db) => T.start(db, d.start, t)); }
+    unlock();
+    if (d.start) { open = null; view = null; render(); askStart(d.start); }
+    else if (d.timer) askTimer(d.timer);
     else if (d.open != null) { open = open === +d.open ? null : +d.open; render(); }
     else if (d.stop) apply((db) => T.stop(db, t));
     else if (d.edit) editor(d.edit);
@@ -225,11 +326,19 @@
     else if (d.push) enablePush();
     else if (d.copy) navigator.clipboard.writeText(d.copy).then(() => { b.textContent = "Copied"; }, () => prompt("Copy this link", d.copy));
   });
-  setInterval(() => { if (!isShown()) return; const el = box.querySelector("[data-since]"); if (el) el.textContent = timer(Date.now() - +el.dataset.since); }, 1000);
+  setInterval(() => { if (!isShown()) return; const el = box.querySelector("[data-since]"); if (el) el.textContent = timer(Date.now() - +el.dataset.since); const l = box.querySelector("[data-left]"); if (l) l.textContent = leftText(+l.dataset.left); }, 1000);
+  setInterval(ring, 1000);
+  // keep the graph and the limits moving while a timer runs
+  setInterval(() => { if (document.visibilityState === "visible" && isShown() && !dlg) render(); }, 60000);
   // pick up changes made by the Shortcut automation or another device
   setInterval(() => { if (document.visibilityState === "visible" && isShown() && !dlg) syncAll(); }, 30000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncAll(); });
   window.addEventListener("online", syncAll);
-  window.TimeUI = { show() { render(); syncAll(); }, render };
+  function liveMins() {
+    const r = T.running(DB); if (!r) return null;
+    const today = todayStr(), m = G.minsUpTo(G.entriesOn(DB, today), day0(today), Date.now()), k = T.key(r.c);
+    return m[k] ? { k, min: Math.min(1439, m[k]) } : null;
+  }
+  window.TimeUI = { show() { render(); syncAll(); }, render, liveMins };
   syncAll();
 })();

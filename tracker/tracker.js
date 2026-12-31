@@ -21,7 +21,7 @@
   const DB = Object.assign({ d: {} }, safe(lsGet(LS)));
   const pend = new Set(safe(lsGet(PEND)).k || []);
   const ui = Object.assign({ sub: "real", date: null, mon: null, other: false }, safe(lsGet(UI)));
-  if (["time", "study", "log", "real"].indexOf(ui.sub) < 0) ui.sub = "real";
+  if (["time", "study", "log"].indexOf(ui.sub) < 0) ui.sub = "time"; // Reality now sits under Track
   const saveUi = () => lsSet(UI, JSON.stringify({ sub: ui.sub, other: ui.other }));
   const blank = (s) => ({ s: s || [], m: {}, nf: null, nm: null, ts: 0 });
   const prevSubjects = (date) => { // a new day starts with AFM; IDT on Sundays till 28 Feb, else the last DT / FR used
@@ -33,7 +33,15 @@
   const yest = (t) => S.ds(S.dn(t) - 1);
   const checked = (r) => S.logged(r) && (r.nf != null || r.nm != null); // tracked minutes fill in by themselves, NF / NM do not
   const needYest = (t) => S.dn(yest(t)) >= S.dn(S.START) && !checked(DB.d[yest(t)]);
-  const defDate = (t) => (needYest(t) ? yest(t) : t); // you log a day the next morning, so open on yesterday until it has something in it
+  // the Log opens on today; for today's view the running timer counts as well
+  function withRunning(rec) {
+    const x = window.TimeUI && window.TimeUI.liveMins && window.TimeUI.liveMins();
+    if (!x) return rec;
+    const out = JSON.parse(JSON.stringify(rec)), sj = /^(C|R|SP)_(\w+)$/.exec(x.k);
+    out.m[x.k] = x.min;
+    if (sj && out.s.indexOf(sj[2]) < 0 && out.s.length < S.MAX_SUBJ) out.s.push(sj[2]);
+    return out;
+  }
   const recOf = (date) => DB.d[date] || blank(prevSubjects(date));
   function commit() { lsSet(LS, JSON.stringify(DB)); lsSet(PEND, JSON.stringify({ k: [...pend] })); flush(); }
   function edit(date, fn) {
@@ -194,11 +202,11 @@
 
   function renderLog() {
     const t = today(); let date = ui.date;
-    if (!date || date > t || date < S.START) date = ui.date = defDate(t);
-    const rec = recOf(date), sc = S.scoreDay(rec, date), subs = rec.s || [], isToday = date === t;
+    if (!date || date > t || date < S.START) date = ui.date = t;
+    const isToday = date === t, rec = isToday ? withRunning(recOf(date)) : recOf(date), sc = S.scoreDay(rec, date), subs = rec.s || [];
     let h = '<div class="trk-dn"><button class="ghost" data-nav="-1"' + (date <= S.START ? " disabled" : "") + ' aria-label="Previous day">‹</button><div><b>' +
       fmtD(date, { weekday: "short", day: "numeric", month: "short" }) + "</b>" + (isToday ? "" : ' <button class="ad-link" data-nav="today">back to today</button>') + '</div><button class="ghost" data-nav="1"' + (isToday ? " disabled" : "") + ' aria-label="Next day">›</button></div>';
-    if (date === yest(t)) h += '<div class="ad-note trk-ban">Logging <b>yesterday</b>. Today gets logged tomorrow morning, or tap › to log it live.</div>';
+    if (isToday && needYest(t)) h += '<div class="ad-note trk-ban">Yesterday’s NF / NM are not marked. <button class="ad-link" data-nav="-1">Mark them</button></div>';
     else if (!isToday) h += '<div class="ad-note trk-ban">Backfilling an earlier day.</div>';
     const pc = sc.logged ? sc.pct : null;
     h += '<div class="ad-card trk-score ' + (pc == null ? "" : pc >= 70 ? "g" : pc >= 40 ? "a" : "r") + '"><div class="ad-h">Day score</div><div class="trk-big">' + (pc == null ? "—" : pc + "%") + (pc == null ? "" : ' <span>' + tierName(pc) + "</span>") + "</div>" +
@@ -280,7 +288,7 @@
   function paintSwitch() {
     SW.querySelectorAll("[data-tv]").forEach((b) => { b.classList.toggle("on", b.dataset.tv === ui.sub); if (b.dataset.tv === "log") b.classList.toggle("dot", needYest(today())); });
     const TM = $("trkTime"); if (TM) TM.classList.toggle("hidden", ui.sub !== "time");
-    ST.classList.toggle("hidden", ui.sub !== "study"); L.classList.toggle("hidden", ui.sub !== "log"); R.classList.toggle("hidden", ui.sub !== "real");
+    ST.classList.toggle("hidden", ui.sub !== "study"); L.classList.toggle("hidden", ui.sub !== "log"); R.classList.toggle("hidden", ui.sub !== "time");
   }
   function render() {
     if (!isShown(SW)) return;
@@ -356,6 +364,6 @@
       });
     });
   }
-  window.Tracker = { show(name) { if (name === "today") { render(); syncAll(); if (ui.sub === "time" && window.TimeUI) window.TimeUI.show(); } }, render, go, fill };
+  window.Tracker = { subjects: (d) => (DB.d[d] ? DB.d[d].s || [] : d === today() ? prevSubjects(d) : []), show(name) { if (name === "today") { render(); syncAll(); if (ui.sub === "time" && window.TimeUI) window.TimeUI.show(); } }, render, go, fill };
   paintSwitch();
 })();

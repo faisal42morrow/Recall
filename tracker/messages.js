@@ -15,16 +15,13 @@
     const dsToday = ts ? ts.leaks.DS.min : 0, soToday = ts ? ts.leaks.SO.min : 0, sbToday = ts ? ts.leaks.SB.min : 0;
     const selfToday = ts ? ts.self : 0, P = S.FLOOR.P;
 
-    // 1. yesterday not logged yet (morning)
+    // 1. nothing recorded for yesterday (morning)
     if (st.pend) {
-      add(2, "Log yesterday", pick([
-        "Yesterday is still blank. Open Tally and log it BEFORE you touch anything else today. A day you don't write down is a day you get to lie to yourself about.",
-        "Nothing for yesterday yet. Log it first, every morning, no exceptions. You can't fix what you refuse to look at.",
-      ], seed));
+      add(2, "Yesterday is blank", "Nothing was tracked or ticked for yesterday. If you worked, add the missed time on Track now. If you didn't, own it.");
     }
     // 2. ghost days
     if (st.ghost > 0) {
-      add(st.ghost >= 3 ? 3 : 2, "Ghost days", st.ghost + (st.ghost === 1 ? " day" : " days") + " since " + S.START.slice(8) + " Dec with NOTHING recorded, scored 0. That's " + st.ghost + (st.ghost === 1 ? " day" : " days") + " you disappeared on yourself. Backfill them from Tally if you actually worked, otherwise own the zero, you lazy shit.");
+      add(st.ghost >= 3 ? 3 : 2, "Ghost days", st.ghost + (st.ghost === 1 ? " day" : " days") + " since " + S.START.slice(8) + " Dec with NOTHING recorded, scored 0. That's " + st.ghost + (st.ghost === 1 ? " day" : " days") + " you disappeared on yourself. Add the missed time if you actually worked, otherwise own the zero, you lazy shit.");
     }
     // 3. doomscrolling
     if (dsToday > S.LEAKS.DS.warn) {
@@ -88,7 +85,7 @@
   // headline for the top of the page, from the average of the last 3 finished days
   function verdict(st) {
     const a = st.avg3;
-    if (a == null) return st.pend ? { lvl: 1, big: "Log yesterday first.", sub: "Nothing can be judged until yesterday is in." } : { lvl: 1, big: "Day one. Don't fuck it up.", sub: "No finished days to judge yet." };
+    if (a == null) return st.pend ? { lvl: 1, big: "Yesterday is blank.", sub: "Add the missed time, or own the zero." } : { lvl: 1, big: "Day one. Don't fuck it up.", sub: "No finished days to judge yet." };
     const sub = "Recent days averaged " + a + "%" + (st.week != null ? " · this week " + st.week + "%" : "") + (st.month != null ? " · month " + st.month + "%" : "");
     if (a < 30) return { lvl: 3, big: "You're fucking failing.", sub };
     if (a < 55) return { lvl: 2, big: "Pathetic. You can do better and you know it.", sub };
