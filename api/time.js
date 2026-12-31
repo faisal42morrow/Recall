@@ -4,6 +4,7 @@
 const crypto = require("crypto");
 const webpush = require("web-push");
 const T = require("../time/core.js");
+const S = require("../tracker/score.js");
 const URL_ = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
 const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const P = "recall:time:", SUBS = P + "push", VAPID = P + "vapid", NUDGED = P + "nudged";
@@ -35,6 +36,7 @@ function clean(id, x) {
   if (!/^\d{6}-[a-z0-9]{6,24}$/.test(id) || !x || !T.isCode(x.c) || !num(x.s) || !num(x.ts) || !(x.e == null || (num(x.e) && x.e >= x.s))) return null;
   const r = { id, c: x.c, s: x.s, e: x.e == null ? null : x.e, ts: x.ts };
   if (x.del) r.del = 1;
+  if (Number.isInteger(x.t) && x.t > 0 && x.t <= 1440) r.t = x.t;
   return r;
 }
 
@@ -76,13 +78,25 @@ module.exports = async (req, res) => {
       if (!owner && q.t !== token("status")) return res.status(401).json({ error: "bad link" });
       return res.status(200).json(statusOf(await load(now), now));
     }
+    if (q.do === "now") { // plain text for Shortcuts (wake check): "Sleep", another category name, or "Not tracking"
+      if (!owner && q.t !== token("status")) return res.status(401).send("Bad link");
+      const r = T.running(await load(now));
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      return res.status(200).send(r ? T.info(r.c).name : "Not tracking");
+    }
     if (q.do === "start" || q.do === "back") { // iOS Shortcut: app opened / closed
       if (q.t !== token("hook")) return res.status(401).json({ error: "bad link" });
       const c = q.c || "DS";
       if (!T.isCode(c)) return res.status(400).json({ error: "unknown category" });
       const db = await load(now);
-      await save(db, T[q.do](db, c, now));
-      const r = T.running(db);
+      const changed = T[q.do](db, c, now);
+      await save(db, changed);
+      const r = T.running(db), limit = S.LEAKS[T.key(c)];
+      if (q.do === "start" && limit && changed.size) { // opened an app although the day's limit is already used up
+        const day = Math.floor((now + IST) / T.DAY) * T.DAY - IST;
+        const used = Object.entries(T.totals(db, day, day + T.DAY, now)).reduce((a, [k, ms]) => a + (T.key(k) === T.key(c) ? ms : 0), 0) / T.MIN;
+        if (used >= limit.warn) await push("Limit used up", limit.name + " is already at " + Math.floor(used) + " of " + limit.warn + " minutes today. Close it.").catch(() => {});
+      }
       return res.status(200).json({ running: r ? T.info(r.c).name : null });
     }
     if (q.do === "nudge") { // pinged every minute by an outside scheduler
@@ -90,8 +104,8 @@ module.exports = async (req, res) => {
       const r = T.running(await load(now)), due = T.nudge(r, now);
       if (!due) return res.status(200).json({ nudged: false });
       const last = JSON.parse((await redis(["GET", NUDGED])) || "{}");
-      if (last.id === r.id && last.n >= due.n) return res.status(200).json({ nudged: false });
-      await redis(["SET", NUDGED, JSON.stringify({ id: r.id, n: due.n })]);
+      if (last.id === due.key && last.n >= due.n) return res.status(200).json({ nudged: false });
+      await redis(["SET", NUDGED, JSON.stringify({ id: due.key, n: due.n })]);
       return res.status(200).json({ nudged: true, sent: await push("CaReviser", due.text) });
     }
 

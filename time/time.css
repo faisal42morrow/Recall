@@ -34,3 +34,34 @@
 .tm-pm{display:flex;gap:6px}
 .tm-msg{color:var(--fail);font-size:13px;min-height:18px;margin:6px 0}
 .tm-btns{display:flex;gap:8px;align-items:center}.tm-btns span{flex:1}
+.tm-now{flex-wrap:wrap}
+.tm-clock{border:1px solid var(--line);border-radius:10px;background:none;color:var(--text);padding:9px 11px;font-size:16px}
+.tm-left{width:100%;font-style:normal;font-size:13px;font-weight:700;text-align:center}
+.tm-main small{font-size:11px;background:rgba(0,0,0,.25);border-radius:99px;padding:1px 7px}
+.tm-graph{display:block;width:100%;height:auto;margin:8px 0;color:var(--text)}
+.tm-graph text{fill:var(--mute);font-size:10px}
+.tm-graph .gr{stroke:var(--line);stroke-width:1}
+.tm-graph path{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.tm-graph .td{stroke:currentColor;stroke-width:3}
+.tm-graph .yd{stroke:currentColor;stroke-width:2;stroke-dasharray:1 5;opacity:.65}
+.tm-graph .wk{stroke:currentColor;stroke-width:4;opacity:.2}
+.tm-graph .dot{fill:currentColor}
+.tm-keys{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+.tm-key{display:flex;align-items:center;gap:8px;font-size:13px}
+.tm-key b{margin-left:auto;font-variant-numeric:tabular-nums}
+.tm-key i{width:20px;border-top:3px solid var(--text)}
+.tm-key.yd i{border-top:3px dotted var(--text);opacity:.65}
+.tm-key.wk i{border-top-width:4px;opacity:.2}
+.tm-h2{margin-top:16px}
+.tm-lim{margin-top:10px}
+.tm-lim>div:first-child{display:flex;justify-content:space-between;font-size:14px}
+.tm-lim span{font-variant-numeric:tabular-nums;color:var(--mute)}
+.tm-lim em{font-style:normal;font-size:12px;color:var(--mute)}
+.tm-bar{height:7px;border-radius:99px;background:var(--line);overflow:hidden;margin:4px 0 2px}
+.tm-bar i{display:block;height:100%;background:var(--mute)}
+.tm-lim.met .tm-bar i{background:#2fbd55}
+.tm-lim.over .tm-bar i{background:var(--fail)}
+.tm-lim.over em,.tm-used.over{color:var(--fail);font-weight:700}
+.tm-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.tm-chips .on{outline:2px solid var(--text)}
+.tm-banner{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;padding:16px;border:0;border-radius:12px;background:var(--fail);color:#fff;font:700 16px system-ui;text-align:left}
